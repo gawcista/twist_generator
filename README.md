@@ -231,7 +231,7 @@ info["international"], info["pointgroup"]   # ('P622', '622') for the 9.43° bil
 | `tools` | `combine_lattice(A, B, d, vacuum=None, use_axis="A")` | stack two slabs |
 | | `calc_cell_mismatch(basis_ref, basis_def)` | twist angle and principal strains between two cells |
 
-All generators accept `d`, `filename`, `vacuum`, `translation`, `use_axis`, and `symcheck`, and return the bilayer as an `atomic_structure`. Every search function prints its table and returns the rows as a list of tuples. With `writeflag=True` it also writes each candidate, to `<angle>_<atoms>_m<m>_n<n>.vasp` for twists (the rectangular family appends `_p<p>_q<q>`) and `<m>_<n>.vasp` for aligned bilayers.
+All generators accept `d`, `filename`, `vacuum`, `translation`, `use_axis`, and `symcheck`, and return the bilayer as an `atomic_structure`. Every search function prints its table and returns the rows as a list of tuples. With `writeflag=True` it also writes each candidate, to `<angle>_<m>_<n>.vasp` for twists (`<angle>_<m>_<n>_<p>_<q>.vasp` for the rectangular family) and `<m>_<n>.vasp` for aligned bilayers.
 
 ## Tests
 
@@ -482,7 +482,7 @@ info["international"], info["pointgroup"]   # 上文 9.43° 双层为 ('P622', '
 | `tools` | `combine_lattice(A, B, d, vacuum=None, use_axis="A")` | 堆叠两个 slab |
 | | `calc_cell_mismatch(basis_ref, basis_def)` | 两个晶胞之间的转角和主应变 |
 
-所有 generator 都接受 `d`、`filename`、`vacuum`、`translation`、`use_axis` 和 `symcheck`，并以 `atomic_structure` 返回双层结构。每个搜索函数都打印表格，并以元组列表返回各行。`writeflag=True` 时还会写出每个候选，转角双层写到 `<angle>_<atoms>_m<m>_n<n>.vasp`（矩形族再加上 `_p<p>_q<q>`），对齐双层写到 `<m>_<n>.vasp`。
+所有 generator 都接受 `d`、`filename`、`vacuum`、`translation`、`use_axis` 和 `symcheck`，并以 `atomic_structure` 返回双层结构。每个搜索函数都打印表格，并以元组列表返回各行。`writeflag=True` 时还会写出每个候选，转角双层写到 `<angle>_<m>_<n>.vasp`（矩形族为 `<angle>_<m>_<n>_<p>_<q>.vasp`），对齐双层写到 `<m>_<n>.vasp`。
 
 ## 测试
 

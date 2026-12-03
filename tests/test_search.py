@@ -54,7 +54,7 @@ class SearchTests(unittest.TestCase):
                     rows, _ = quiet(fn, 3 if fn is not search_hexagonal_210 else 2, lattice, writeflag=True)
                     self.assertTrue(rows)
                     for m, n, angle, natoms in rows:
-                        path = '%.3f_%d_m%d_n%d.vasp' % (angle, natoms, m, n)
+                        path = '%.3f_%d_%d.vasp' % (angle, m, n)
                         self.assertTrue(Path(path).exists(), (fn.__name__, path))
                         self.assertEqual(atomic_structure(path).nions, natoms)
                     # one file per row: (m, n) and (m, m-n) no longer overwrite each other

@@ -60,7 +60,7 @@ class RectangularSearchTests(unittest.TestCase):
             try:
                 rows, _ = quiet(search_rectangular_100, 2, EXACT(), writeflag=True)
                 for m, n, p, q, angle, natoms, _ in rows:
-                    path = '%.3f_%d_m%d_n%d_p%d_q%d.vasp' % (angle, natoms, m, n, p, q)
+                    path = '%.3f_%d_%d_%d_%d.vasp' % (angle, m, n, p, q)
                     self.assertTrue(Path(path).exists(), path)
                     self.assertEqual(atomic_structure(path).nions, natoms)
                 self.assertEqual(len(list(Path('.').glob('*.vasp'))), len(rows))
