@@ -2,337 +2,93 @@
 
 Language: **English** | [中文](#中文文档)
 
-TwistGenerator is a small Python toolkit for building twisted bilayer and aligned bilayer slab structures from VASP-style POSCAR/CONTCAR inputs. The default documentation is shown in English; the Chinese version is available at the bottom of this page.
+TwistGenerator builds periodic supercells of twisted bilayers and lattice-matched heterobilayers of two-dimensional materials for first-principles calculations. Starting from a relaxed monolayer in VASP POSCAR format, it finds commensurate moiré cells, rotates and stacks the two layers at a chosen interlayer distance, and writes the bilayer back as a POSCAR.
 
-## Core Distance Convention
+What it covers:
 
-The bilayer spacing parameter `d` is the target Cartesian distance, in Angstrom, between the closest inner surfaces of the two atomic slabs.
-
-The final c-axis length is built from the physical slab thicknesses, the target interlayer gap, and the external vacuum already present in the input structures:
-
-```text
-vacuum_A = c_A - thickness_A
-vacuum_B = c_B - thickness_B
-vacuum_final = max(vacuum_A, vacuum_B)
-
-c_final = thickness_A + d + thickness_B + vacuum_final
-```
-
-This means:
-
-- `d` is not the final c-axis length.
-- `d` is not the center-to-center distance between layers.
-- By default, the final external vacuum is the larger external vacuum from the two input slabs.
-- Pass `vacuum=<number>` to override the final external vacuum explicitly.
-
-The code identifies the slab thickness with the largest periodic z-gap method. This is more robust for slab structures whose atoms are wrapped across the fractional z boundary.
+- commensurate twist angles for hexagonal, square, and rectangular lattices;
+- aligned heterobilayers of two materials, with the residual lattice mismatch absorbed by one layer and reported as strain;
+- an interlayer distance defined as the gap between the facing atomic planes, with the vacuum of the input slabs preserved;
+- rigid in-plane sliding of the top layer to select the stacking registry;
+- space-group analysis of input and output structures through spglib.
 
 ## Installation
 
-Install the package in editable mode from the repository root, so that source edits take effect immediately:
+TwistGenerator requires Python 3, numpy, and spglib. Install it in editable mode from the repository root:
 
 ```bash
 pip install -e .
 ```
 
-The modules live in the `twist_generator/` package directory and are imported as `twist_generator.<module>`, e.g. `from twist_generator.generator import generate_hexagonal_210`.
+All modules live in the `twist_generator` package, e.g. `from twist_generator.generator import generate_hexagonal_210`.
 
-## Basic Setup
-
-Load a single-layer POSCAR:
-
-```python
-from twist_generator.structure import atomic_structure
-
-lattice = atomic_structure("POSCAR")
-```
-
-The reader accepts Direct and Cartesian coordinates and any scale factor on line 2 (a negative value is read as the target cell volume, as in VASP). After reading, the structure is always stored with scale factor `1.0` and Direct coordinates, so every later step works with real lattice vectors. The file must be in VASP5 format, with an element-symbol line; a VASP4 file raises `ValueError`.
-
-Reading a structure does not run symmetry checks by default. Enable spglib symmetry reporting when needed:
-
-```python
-lattice = atomic_structure("POSCAR", symcheck=True)
-```
-
-This prints a one-line summary such as:
-
-```text
-Input symmetry: SG 191 P6/mmm, Hall 480 -P 6 2, point group 6/mmm, operations 24 (symprec=1e-05, angle_tolerance=-1)
-```
-
-## Symmetry Analysis
-
-Symmetry analysis is implemented with `spglib`. You can query or print symmetry from any `atomic_structure` object:
-
-```python
-info = lattice.get_symmetry(symprec=1e-5, angle_tolerance=-1.0)
-lattice.print_symmetry(label="Monolayer symmetry")
-```
-
-The returned `info` dictionary includes:
-
-```python
-{
-    "found": True,
-    "number": 191,
-    "international": "P6/mmm",
-    "hall_number": 480,
-    "hall": "-P 6 2",
-    "pointgroup": "6/mmm",
-    "n_operations": 24,
-}
-```
-
-`print_POSCAR()` does not run symmetry checks by default. Enable when needed:
-
-```python
-bilayer.print_POSCAR("CONTCAR", symcheck=True)
-```
-
-## `generator` Module
-
-Use `twist_generator.generator` when you want ready-made structure-generation helpers that write output files directly. Every `generate_*` helper also returns the bilayer as an `atomic_structure`.
-
-### Hexagonal 210 Twist
-
-```python
-from twist_generator.structure import atomic_structure
-from twist_generator.generator import generate_hexagonal_210
-
-lattice = atomic_structure("POSCAR")
-
-generate_hexagonal_210(
-    m=7,
-    n=3,
-    lattice=lattice,
-    d=3.35,
-    filename="twisted_hex_210.vasp",
-)
-```
-
-### Square Twists
-
-```python
-from twist_generator.generator import generate_square_100, generate_square_110
-
-generate_square_100(
-    m=5,
-    n=2,
-    lattice=lattice,
-    d=3.35,
-    filename="twisted_square_100.vasp",
-)
-
-generate_square_110(
-    m=5,
-    n=2,
-    lattice=lattice,
-    d=3.35,
-    filename="twisted_square_110.vasp",
-)
-```
-
-### Rectangular 100 Twist
-
-For a rectangular lattice (a ⟂ b, |a| ≠ |b|) the two layers are mirror images about the [100] axis. Four integers `(m, n, p, q)` define the supercell vectors:
-
-```text
-layer 1:  a1' = m*a + n*b    b1' = -p*a + q*b
-layer 2:  a2' = m*a - n*b    b2' = p*a + q*b
-```
-
-Both supercells have identical edge lengths. They match exactly when `a1'` is perpendicular to `b1'`, i.e. `p/q = n*b^2 / (m*a^2)`, which requires `b^2/a^2` to be rational. Otherwise the remaining shear is absorbed by straining layer B onto layer A (see "Lattice mismatch" below), and the printed strain tells you how large it is. Use `search_rectangular_100` to pick `(m, n, p, q)`. With `p = n` and `q = m` on a square lattice, the result is identical to `generate_square_100(m, n)`.
-
-```python
-from twist_generator.generator import generate_rectangular_100
-
-generate_rectangular_100(
-    m=2,
-    n=1,
-    p=1,
-    q=1,
-    lattice=lattice,
-    d=3.5,
-    filename="rect_100_2_1_1_1.vasp",
-)
-```
-
-### Aligned Heterobilayer
-
-```python
-from twist_generator.structure import atomic_structure
-from twist_generator.generator import generate_aligned
-
-lattice_a = atomic_structure("POSCAR_A")
-lattice_b = atomic_structure("POSCAR_B")
-
-generate_aligned(
-    latticeA=lattice_a,
-    latticeB=lattice_b,
-    m=4,
-    n=5,
-    d=3.35,
-    vacuum=18.0,
-    translation=[0.0, 0.0, 0.0],
-    filename="aligned_4_5.vasp",
-)
-```
-
-Available helpers:
-
-```python
-generate_bilayer(P1, P2, lattice, d=4, filename='CONTCAR', vacuum=None, symcheck=False, symprec=1e-5, angle_tolerance=-1.0, **kargs)
-generate_square_100(m, n, **kargs)
-generate_square_110(m, n, **kargs)
-generate_hexagonal_210(m, n, **kargs)
-generate_rectangular_100(m, n, p, q, lattice, **kargs)
-generate_aligned(latticeA, latticeB, m, n, d=4, filename='CONTCAR', vacuum=None, symcheck=False, symprec=1e-5, angle_tolerance=-1.0, **kargs)
-```
-
-The `generator` helpers do not run symmetry checks by default. Pass `symcheck=True` to enable output symmetry reporting.
-
-## `build` Module
-
-Use `twist_generator.build` when you want the generated structure object back instead of writing a file immediately.
-
-### Twisted Bilayer From Explicit Matrices
-
-```python
-from twist_generator.build import build_bilayer
-
-P1 = [[7, -3, 0], [3, 4, 0], [0, 0, 1]]
-P2 = [[7, -4, 0], [4, 3, 0], [0, 0, 1]]
-
-bilayer = build_bilayer(
-    P1=P1,
-    P2=P2,
-    d=3.35,
-    lattice=lattice,
-    use_axis='A',
-    translation=[0.0, 0.0, 0.0],
-    vacuum=None,
-)
-
-bilayer.print_POSCAR("CONTCAR")
-```
-
-`use_axis='A'` keeps layer A's in-plane basis and strains/rebases layer B onto it. `use_axis='B'` does the opposite.
-
-The printed rotation angle is the rotation part of the in-plane deformation that maps layer B's supercell onto layer A's. For an exactly commensurate twist this equals the angle between the two `a` vectors; for the rectangular 100 family it equals `2*atan(n*b / (m*a))`.
-
-### Lattice Mismatch
-
-The two layers do not need identical in-plane cells. `combine_lattice` (and therefore every builder and generator) keeps the in-plane cell of the `use_axis` layer and strains the other layer onto it, keeping that layer's fractional coordinates. When the cells differ, it prints the two principal strains applied to the strained layer:
-
-```text
--1.9608% / -1.9608% principal strain was applied on layer B to match layer A
-```
-
-If either principal strain exceeds 5%, the line starts with `WARNING: large lattice mismatch! ` and the structure is still built. Matched cells print nothing. `use_axis` must be `'A'` or `'B'`; any other value raises `ValueError`.
-
-### Aligned Bilayer From Two Materials
-
-```python
-from twist_generator.build import build_bilayer_aligned
-
-bilayer = build_bilayer_aligned(
-    P1=[[4, 0, 0], [0, 4, 0], [0, 0, 1]],
-    P2=[[5, 0, 0], [0, 5, 0], [0, 0, 1]],
-    d=3.35,
-    lattA=lattice_a,
-    lattB=lattice_b,
-    use_axis='A',
-    translation=[0.25, 0.0, 0.0],
-    vacuum=18.0,
-)
-
-bilayer.print_POSCAR("aligned.vasp")
-```
-
-Available builders:
-
-```python
-build_bilayer(P1, P2, d, lattice, use_axis='A', translation=[0., 0., 0.], vacuum=None)
-build_bilayer_aligned(P1, P2, d, lattA, lattB, use_axis='A', translation=[0., 0., 0.], vacuum=None)
-build_trilayer_ABC_hex(P1, P2, P3, d, lattA, lattB, lattC, autocorrection=True)
-```
-
-`build_trilayer_ABC_hex` is present for legacy trilayer workflows. The current spacing tests focus on bilayers.
-
-## `search` Module
-
-Use `twist_generator.search` to list candidate commensurate cells before generating a structure. Each search function prints tab-separated rows and returns the same rows as a list of tuples. For hexagonal and square twist searches, the columns are:
-
-```text
-m    n    angle(deg)    atom_count
-```
-
-`atom_count` is the total number of atoms in the bilayer. For rectangular 100 searches, the columns are:
-
-```text
-m    n    p    q    angle(deg)    atom_count    strain_percent
-```
-
-The returned rows hold the strain as a fraction (`0.00957`), while the printed table shows percent. For aligned searches, the columns are:
-
-```text
-m    n    supercell_length    strain_percent
-```
-
-With `writeflag=True`, twist searches write each candidate to `'<angle>_<atom_count>.vasp'` (angle with three decimals) and aligned searches write `'<m>_<n>.vasp'`.
-
-### Search Hexagonal Candidates
+## Quick start: twisted bilayer graphene
 
 ```python
 from twist_generator.structure import atomic_structure
 from twist_generator.search import search_hexagonal_210
-
-lattice = atomic_structure("POSCAR")
-
-search_hexagonal_210(
-    Mcut=20,
-    lattice=lattice,
-    writeflag=False,
-)
-```
-
-After choosing a printed `(m, n)` pair, generate the file with `generator`:
-
-```python
 from twist_generator.generator import generate_hexagonal_210
 
-generate_hexagonal_210(
-    m=13,
-    n=6,
-    lattice=lattice,
-    d=3.35,
-    filename="hex_13_6.vasp",
-)
+graphene = atomic_structure("POSCAR")            # relaxed monolayer, c axis along z
+rows = search_hexagonal_210(Mcut=12, lattice=graphene)
 ```
 
-### Search Square Candidates
+The search prints one commensurate cell per line, as `m  n  twist angle (deg)  atoms in the bilayer`. An excerpt for graphene (2 atoms per primitive cell):
 
-A square lattice has two twist families, around the [100] and [110] directions, matching `generate_square_100` and `generate_square_110`.
+```text
+7	3	9.430	148
+7	4	9.430	148
+9	4	7.341	244
+11	5	6.009	364
+```
+
+Build the 9.43° bilayer with a 3.35 Å interlayer distance:
 
 ```python
-from twist_generator.search import search_square_100, search_square_110
-
-search_square_100(Mcut=20, lattice=lattice, writeflag=False)
-search_square_110(Mcut=20, lattice=lattice, writeflag=False)
+bilayer = generate_hexagonal_210(7, 3, graphene, d=3.35,
+                                 filename="tBLG_9.43.vasp", symcheck=True)
 ```
 
-When `m` and `n` are both odd, the supercell is twice the primitive moiré cell, and the same angle appears in the other family as `((m+n)/2, (m-n)/2)` with half the atoms. Both searches skip these pairs by default; pass `primitive_only=False` to list them.
-
-### Search Rectangular 100 Candidates
-
-```python
-from twist_generator.search import search_rectangular_100
-
-rows = search_rectangular_100(Mcut=3, lattice=lattice, strain_tol=0.01)
+```text
+The rotation angle is 9.430 deg
+Output symmetry: SG 177 P622, Hall 471 P 6 2, point group 622, operations 12 (symprec=1e-05, angle_tolerance=-1)
 ```
 
-For a 3.30 Å × 4.62 Å cell with one atom, this prints:
+The returned `bilayer` holds 148 atoms in a hexagonal cell with a = 14.96 Å. The chiral space group P622 is the expected symmetry of a commensurate twisted graphene bilayer: the twist removes all mirror planes of the monolayer (P6/mmm).
+
+## Commensurate twist families
+
+Each layer is expanded by an integer supercell matrix. The two supercells have identical shape, so they share one periodic cell, and the twist angle θ is the rotation that maps one onto the other. In the table, a and b are the primitive lattice vectors, N is the number of atoms in the primitive cell, and the layer columns give the first supercell vector of each layer.
+
+| Family | Lattice | Layer 1 | Layer 2 | Twist angle θ | Atoms in bilayer |
+| --- | --- | --- | --- | --- | --- |
+| `hexagonal_210` | a = b, γ = 120° | m a + n b | m a + (m − n) b | cos θ = (m² + 2mn − 2n²) / [2(m² − mn + n²)] | 2(m² − mn + n²) N |
+| `square_100` | a = b, γ = 90° | m a + n b | m a − n b | θ = 2 arctan(n/m) | 2(m² + n²) N |
+| `square_110` | a = b, γ = 90° | m a + n b | n a + m b | θ = 90° − 2 arctan(n/m) | 2(m² + n²) N |
+| `rectangular_100` | a ⟂ b | m a + n b | m a − n b | θ = 2 arctan(n b / m a) | 2(mq + np) N |
+
+Every family has a `search_*` function that lists candidates and a `generate_*` function that builds and writes the chosen one.
+
+### Hexagonal lattices
+
+`search_hexagonal_210(Mcut, lattice)` scans 1 ≤ m ≤ `Mcut` and −m < n < 2m and lists every coprime pair. The pair m = 2n gives zero twist and is skipped. The table is not reduced by symmetry: (m, n) and (m, m − n) describe the same cell, and angles above 60° are related to smaller ones by the lattice rotations. For a layer with sixfold symmetry, such as graphene, θ and θ ± 60° give the same bilayer. For a threefold layer, such as h-BN or MoS₂, they correspond to the parallel and antiparallel stackings, which are physically distinct.
+
+### Square lattices
+
+A square lattice has two twist families, around the [100] and [110] directions, built by `generate_square_100` and `generate_square_110`. When m and n are both odd, the supercell is twice the primitive moiré cell, and the same angle appears in the other family as ((m + n)/2, (m − n)/2) with half the atoms. `search_square_100` and `search_square_110` therefore skip odd-odd pairs; pass `primitive_only=False` to list them as well.
+
+### Rectangular lattices
+
+For a rectangular lattice (a ⟂ b, |a| ≠ |b|, as in black phosphorus) the two layers are mirror images about the [100] axis, and four integers define the supercells:
+
+```text
+layer 1:  a1' = m a + n b    b1' = -p a + q b
+layer 2:  a2' = m a - n b    b2' = p a + q b
+```
+
+Both supercells have the same edge lengths. They are exactly commensurate when a1' ⟂ b1', that is p/q = n b² / (m a²), which requires b²/a² to be rational. Otherwise a small shear remains, and the bilayer absorbs it as strain in the top layer (see [Lattice mismatch and strain](#lattice-mismatch-and-strain)). On a square lattice, p = n and q = m reproduce `generate_square_100(m, n)` exactly.
+
+`search_rectangular_100(Mcut, lattice, strain_tol=0.01)` keeps, for each coprime (m, n), the smallest q (up to `Qcut`, default 4·`Mcut`) whose largest principal strain is below `strain_tol`. Columns: `m  n  p  q  θ (deg)  atoms  strain (%)`. For a 3.30 Å × 4.62 Å cell with one atom and `Mcut=3`:
 
 ```text
 1	1	2	1	109.470	6	0.957%
@@ -344,83 +100,134 @@ For a 3.30 Å × 4.62 Å cell with one atom, this prints:
 3	2	9	7	85.588	78	0.809%
 ```
 
-For each coprime `(m, n)` the search keeps the smallest `q` (up to `Qcut`, default `4*Mcut`) whose largest principal strain is below `strain_tol`. The lattice must have γ = 90°, otherwise `ValueError` is raised. Feed a chosen row into the generator:
-
 ```python
-generate_rectangular_100(m=2, n=1, p=1, q=1, lattice=lattice, d=3.5, filename="rect.vasp")
-```
+from twist_generator.search import search_rectangular_100
+from twist_generator.generator import generate_rectangular_100
 
-which prints:
+rect = atomic_structure("POSCAR_rect")
+rows = search_rectangular_100(Mcut=3, lattice=rect)
+generate_rectangular_100(2, 1, 1, 1, rect, d=3.5, filename="rect_70.53.vasp")
+```
 
 ```text
 The rotation angle is 70.530 deg
 0.9569% / -0.9478% principal strain was applied on layer B to match layer A
 ```
 
-### Search Aligned Heterobilayers
+The search returns the strain as a fraction; the printed table shows it in percent.
+
+## Aligned heterobilayers
+
+For two materials with the same lattice type and parallel axes, `search_aligned` stacks an m × m supercell of material A on an n × n supercell of material B and reports the length mismatch (n b − m a)/(m a):
 
 ```python
 from twist_generator.search import search_aligned
+from twist_generator.generator import generate_aligned
 
-search_aligned(
-    Mcut=30,
-    latticeA=lattice_a,
-    latticeB=lattice_b,
-    strain_tol=0.001,
-    writeflag=False,
-)
+hbn = atomic_structure("POSCAR_hBN")
+rows = search_aligned(Mcut=60, latticeA=graphene, latticeB=hbn, strain_tol=0.002)
 ```
 
-For the most predictable workflow, use `writeflag=False`, select a candidate from the printed table, then call the matching `generator` helper manually.
-
-## Input Requirements
-
-The spacing reconstruction assumes the input structures are 2D slabs:
-
-- The c axis is aligned with z, approximately `[0, 0, c]`.
-- The a and b lattice vectors do not contain z components.
-- There is a unique and clear vacuum region along c.
-- The input is not a 3D bulk-like periodic structure.
-
-If these requirements are not met, `combine_lattice()` raises `ValueError` instead of silently producing an incorrect structure.
-
-## Output Checks
-
-A valid generated bilayer should satisfy:
+For graphene (a = 2.460 Å) on h-BN (a = 2.504 Å), the last rows are:
 
 ```text
-layer_A_top to layer_B_bottom = d
-periodic external vacuum = vacuum_final
+56	55	137.760	-0.029%
+57	56	140.220	0.003%
+58	57	142.680	0.034%
 ```
 
-If the spacing looks unusual, check:
+Columns: `m  n  supercell length (Å)  mismatch (%)`. The 57 × 57 graphene on 56 × 56 h-BN cell matches to 0.003% and holds 12 770 atoms:
 
-- whether the input POSCAR c-axis length is reasonable;
-- whether the single-layer structure has a unique vacuum region;
-- whether `d` was meant as surface spacing, not center spacing;
-- whether you should pass `vacuum=<number>` explicitly.
+```python
+bilayer = generate_aligned(graphene, hbn, 57, 56, d=3.3, filename="G_hBN.vasp")
+```
+
+## Stacking geometry
+
+### Interlayer distance and vacuum
+
+The interlayer distance `d` (in Å) is the gap between the topmost atomic plane of layer A and the bottommost atomic plane of layer B. It is neither the c lattice constant nor the distance between layer centres. Each slab's thickness and vacuum are taken from the largest gap between atoms along c, so slabs wrapped across the cell boundary are handled correctly. The bilayer c axis is
+
+```text
+c = thickness_A + d + thickness_B + vacuum
+vacuum = max(vacuum_A, vacuum_B)       # or the value passed as vacuum=...
+```
+
+In the quick-start example, a flat graphene sheet in a 20 Å cell gives c = 0 + 3.35 + 0 + 20 = 23.35 Å. The generators default to `d=4`; set it to the equilibrium spacing of your system.
+
+### Sliding the top layer
+
+`translation=[x, y, 0]` shifts layer B by x A₁ + y A₂, where A₁ and A₂ are the bilayer supercell vectors. Use it to select the stacking registry of an aligned bilayer, for example AA versus AB, or to move the origin of a moiré pattern:
+
+```python
+generate_aligned(graphene, hbn, 1, 1, d=3.3, translation=[1/3, 1/3, 0], filename="shifted.vasp")
+```
+
+### Lattice mismatch and strain
+
+The two layers do not need identical in-plane cells. The bilayer adopts the in-plane cell of the reference layer, chosen by `use_axis='A'` (default) or `use_axis='B'`. The other layer keeps its fractional coordinates and is strained onto that cell, and the two principal strains applied to it are printed:
+
+```text
+-1.9608% / -1.9608% principal strain was applied on layer B to match layer A
+```
+
+If either principal strain exceeds 5%, the line starts with `WARNING: large lattice mismatch!`. The structure is still written, so check the strain before using it. Matched cells print nothing.
+
+The reported twist angle is the rotational part of the in-plane deformation that maps the supercell of layer B onto that of layer A. For exactly commensurate cells it equals the angle between the two supercells.
+
+## Input structures
+
+- VASP5 POSCAR or CONTCAR with an element line, in Direct or Cartesian coordinates, with any scale factor (a negative value is read as the cell volume, as in VASP). After reading, structures are stored with scale factor 1 and Direct coordinates.
+- A slab geometry: c axis along z, a and b in the xy plane, and one vacuum region along c. Stacking a structure without a unique vacuum gap, such as a bulk crystal, raises `ValueError`.
+- Selective-dynamics flags are carried into the bilayer.
+- LAMMPS data files can be read with `atomic_structure(file, mode="lammps", mass_dict={mass: element})`.
+
+Output files are VASP5 POSCARs in Direct coordinates, with atoms grouped by element.
+
+## Symmetry analysis
+
+Symmetry analysis uses spglib and is off by default. Pass `symcheck=True` when reading a structure or to any generator, or query a structure directly:
+
+```python
+graphene = atomic_structure("POSCAR", symcheck=True)
+# Input symmetry: SG 191 P6/mmm, Hall 485 -P 6 2, point group 6/mmm, operations 24 (symprec=1e-05, angle_tolerance=-1)
+
+info = bilayer.get_symmetry(symprec=1e-5)
+info["international"], info["pointgroup"]   # ('P622', '622') for the 9.43° bilayer above
+```
+
+`get_symmetry` returns a dictionary with the keys `found`, `number`, `international`, `hall_number`, `hall`, `pointgroup`, `n_operations`, `symprec`, and `angle_tolerance`.
+
+## API overview
+
+| Module | Function | Purpose |
+| --- | --- | --- |
+| `structure` | `atomic_structure(file, mode="vasp", symcheck=False)` | read a structure |
+| | `.transform(P, p=[0, 0, 0])` | supercell from an integer matrix P (columns are the new lattice vectors in the old basis) |
+| | `.print_POSCAR(file, symcheck=False)` | write a POSCAR |
+| | `.get_symmetry()`, `.print_symmetry()` | spglib analysis |
+| `search` | `search_hexagonal_210(Mcut, lattice)` | hexagonal twist candidates |
+| | `search_square_100`, `search_square_110(Mcut, lattice, primitive_only=True)` | square twist candidates |
+| | `search_rectangular_100(Mcut, lattice, strain_tol=0.01, Qcut=None)` | rectangular twist candidates |
+| | `search_aligned(Mcut, latticeA, latticeB, strain_tol=0.001)` | aligned heterobilayer candidates |
+| `generator` | `generate_hexagonal_210(m, n, lattice, ...)` | build and write a hexagonal twisted bilayer |
+| | `generate_square_100`, `generate_square_110(m, n, lattice, ...)` | square twisted bilayers |
+| | `generate_rectangular_100(m, n, p, q, lattice, ...)` | rectangular twisted bilayer |
+| | `generate_aligned(latticeA, latticeB, m, n, ...)` | aligned heterobilayer |
+| | `generate_bilayer(P1, P2, lattice, ...)` | bilayer from explicit supercell matrices |
+| `build` | `build_bilayer`, `build_bilayer_aligned` | same as the generators, without writing a file |
+| `tools` | `combine_lattice(A, B, d, vacuum=None, use_axis="A")` | stack two slabs |
+| | `calc_cell_mismatch(basis_ref, basis_def)` | twist angle and principal strains between two cells |
+
+All generators accept `d`, `filename`, `vacuum`, `translation`, `use_axis`, and `symcheck`, and return the bilayer as an `atomic_structure`. Every search function prints its table and returns the rows as a list of tuples. With `writeflag=True` it also writes each candidate, to `<angle>_<atoms>.vasp` for twists and `<m>_<n>.vasp` for aligned bilayers.
 
 ## Tests
-
-Run the unit tests from the repository root:
 
 ```bash
 python -m unittest discover -s tests -v
 ```
 
-The tests cover:
-
-- toy slab spacing and external vacuum;
-- heterobilayer vacuum selection;
-- wrapped fractional z coordinates;
-- explicit `vacuum` override;
-- aligned bilayer x/y translation;
-- spglib symmetry reports on read/write paths;
-- invalid negative parameters, tilted c axis, and bulk-like z distributions;
-- POSCAR reading with Cartesian coordinates, scale factors and format variants;
-- supercell atom counts for sheared, elongated and left-handed transformation matrices;
-- lattice-mismatch handling and strain reports;
-- search tables, written files, and the rectangular 100 family.
+The test suite covers POSCAR reading, supercell construction, layer spacing and vacuum, lattice-mismatch handling, all search and generator functions, and the spglib reports.
 
 ---
 
@@ -430,337 +237,93 @@ The tests cover:
 
 # TwistGenerator
 
-TwistGenerator 是一个用于从 VASP POSCAR/CONTCAR 输入生成二维材料转角双层和 aligned 双层 slab 结构的 Python 工具。默认文档显示英文；中文版本在此处展开查看。
+TwistGenerator 为第一性原理计算构建二维材料转角双层和晶格匹配异质双层的周期性超胞。它从 VASP POSCAR 格式的弛豫单层结构出发，寻找公度的 moiré 超胞，把两层按指定层间距旋转、堆叠，再以 POSCAR 格式写出双层结构。
 
-## 核心层间距约定
+主要功能：
 
-双层结构的层间距参数 `d` 表示上下两层原子 slab 最近表面之间的目标距离，单位为 Angstrom。
-
-最终双层晶胞的 c 轴长度由两层真实厚度、目标层间距和输入结构原本的外部真空共同决定：
-
-```text
-vacuum_A = c_A - thickness_A
-vacuum_B = c_B - thickness_B
-vacuum_final = max(vacuum_A, vacuum_B)
-
-c_final = thickness_A + d + thickness_B + vacuum_final
-```
-
-这意味着：
-
-- `d` 不是最终 c 轴长度。
-- `d` 不是两层几何中心之间的距离。
-- 默认最终外部真空会取两层输入 slab 中较大的原始外部真空。
-- 可以传入 `vacuum=<number>` 显式覆盖最终外部真空。
-
-代码使用最大 periodic z-gap 方法识别 slab 厚度和外部真空。对于原子跨过 fractional z 边界的 slab 结构，这比简单使用 `z_max - z_min` 更稳健。
+- 六角、方形和矩形晶格的公度转角；
+- 两种材料的对齐异质双层，剩余晶格失配由其中一层吸收，并以应变形式报告；
+- 层间距定义为相对两个原子面之间的间隙，并保留输入 slab 的真空层；
+- 上层的面内刚性平移，用于选择堆垛方式；
+- 通过 spglib 分析输入和输出结构的空间群。
 
 ## 安装
 
-在仓库根目录以 editable 模式安装，修改源码后立即生效：
+需要 Python 3、numpy 和 spglib。在仓库根目录以 editable 模式安装：
 
 ```bash
 pip install -e .
 ```
 
-各模块位于 `twist_generator/` 包目录下，导入写法为 `twist_generator.<module>`，例如 `from twist_generator.generator import generate_hexagonal_210`。
+所有模块都在 `twist_generator` 包中，例如 `from twist_generator.generator import generate_hexagonal_210`。
 
-## 基本设置
-
-读取单层 POSCAR：
-
-```python
-from twist_generator.structure import atomic_structure
-
-lattice = atomic_structure("POSCAR")
-```
-
-读入时支持 Direct 和 Cartesian 坐标，第 2 行的缩放因子可以是任意值（与 VASP 一致，负值表示目标晶胞体积）。读入后结构一律以缩放因子 `1.0` 和 Direct 坐标保存，后续各步都直接使用真实晶格矢量。文件必须是含元素符号行的 VASP5 格式，VASP4 格式会抛出 `ValueError`。
-
-读入结构时默认不运行对称性检查。需要时启用 spglib 对称性报告：
-
-```python
-lattice = atomic_structure("POSCAR", symcheck=True)
-```
-
-此时会打印一行摘要，例如：
-
-```text
-Input symmetry: SG 191 P6/mmm, Hall 480 -P 6 2, point group 6/mmm, operations 24 (symprec=1e-05, angle_tolerance=-1)
-```
-
-## 对称性分析
-
-对称性分析使用 `spglib` 实现。任何 `atomic_structure` 对象都可以直接查询或打印对称性：
-
-```python
-info = lattice.get_symmetry(symprec=1e-5, angle_tolerance=-1.0)
-lattice.print_symmetry(label="Monolayer symmetry")
-```
-
-返回的 `info` 字典包含：
-
-```python
-{
-    "found": True,
-    "number": 191,
-    "international": "P6/mmm",
-    "hall_number": 480,
-    "hall": "-P 6 2",
-    "pointgroup": "6/mmm",
-    "n_operations": 24,
-}
-```
-
-`print_POSCAR()` 写出文件后默认不输出对称性报告。需要时启用：
-
-```python
-bilayer.print_POSCAR("CONTCAR", symcheck=True)
-```
-
-## `generator` 模块
-
-当你希望直接生成并写出结构文件时，使用 `twist_generator.generator`。所有 `generate_*` 函数同时返回生成的双层 `atomic_structure`。
-
-### 六角晶格 210 转角
-
-```python
-from twist_generator.structure import atomic_structure
-from twist_generator.generator import generate_hexagonal_210
-
-lattice = atomic_structure("POSCAR")
-
-generate_hexagonal_210(
-    m=7,
-    n=3,
-    lattice=lattice,
-    d=3.35,
-    filename="twisted_hex_210.vasp",
-)
-```
-
-### 方形晶格转角
-
-```python
-from twist_generator.generator import generate_square_100, generate_square_110
-
-generate_square_100(
-    m=5,
-    n=2,
-    lattice=lattice,
-    d=3.35,
-    filename="twisted_square_100.vasp",
-)
-
-generate_square_110(
-    m=5,
-    n=2,
-    lattice=lattice,
-    d=3.35,
-    filename="twisted_square_110.vasp",
-)
-```
-
-### 矩形晶格 100 转角
-
-对矩形晶格（a ⟂ b，|a| ≠ |b|），两层超胞关于 [100] 轴互为镜像，由四个整数 `(m, n, p, q)` 确定：
-
-```text
-第 1 层:  a1' = m*a + n*b    b1' = -p*a + q*b
-第 2 层:  a2' = m*a - n*b    b2' = p*a + q*b
-```
-
-两层超胞的边长完全相同。当 `a1'` 与 `b1'` 垂直，即 `p/q = n*b^2 / (m*a^2)` 时两层严格公度，这要求 `b^2/a^2` 为有理数；否则剩余的剪切由 B 层应变吸收（见下文「晶格失配」），打印出的应变值给出其大小。`(m, n, p, q)` 可以用 `search_rectangular_100` 选取。对方形晶格取 `p = n`、`q = m` 时，结果与 `generate_square_100(m, n)` 完全相同。
-
-```python
-from twist_generator.generator import generate_rectangular_100
-
-generate_rectangular_100(
-    m=2,
-    n=1,
-    p=1,
-    q=1,
-    lattice=lattice,
-    d=3.5,
-    filename="rect_100_2_1_1_1.vasp",
-)
-```
-
-### Aligned 异质双层
-
-```python
-from twist_generator.structure import atomic_structure
-from twist_generator.generator import generate_aligned
-
-lattice_a = atomic_structure("POSCAR_A")
-lattice_b = atomic_structure("POSCAR_B")
-
-generate_aligned(
-    latticeA=lattice_a,
-    latticeB=lattice_b,
-    m=4,
-    n=5,
-    d=3.35,
-    vacuum=18.0,
-    translation=[0.0, 0.0, 0.0],
-    filename="aligned_4_5.vasp",
-)
-```
-
-可用 helper：
-
-```python
-generate_bilayer(P1, P2, lattice, d=4, filename='CONTCAR', vacuum=None, symcheck=False, symprec=1e-5, angle_tolerance=-1.0, **kargs)
-generate_square_100(m, n, **kargs)
-generate_square_110(m, n, **kargs)
-generate_hexagonal_210(m, n, **kargs)
-generate_rectangular_100(m, n, p, q, lattice, **kargs)
-generate_aligned(latticeA, latticeB, m, n, d=4, filename='CONTCAR', vacuum=None, symcheck=False, symprec=1e-5, angle_tolerance=-1.0, **kargs)
-```
-
-`generator` helper 默认不运行对称性检查。传入 `symcheck=True` 可启用输出对称性报告。
-
-## `build` 模块
-
-当你希望拿到结构对象而不是立即写文件时，使用 `twist_generator.build`。
-
-### 用显式变换矩阵构造转角双层
-
-```python
-from twist_generator.build import build_bilayer
-
-P1 = [[7, -3, 0], [3, 4, 0], [0, 0, 1]]
-P2 = [[7, -4, 0], [4, 3, 0], [0, 0, 1]]
-
-bilayer = build_bilayer(
-    P1=P1,
-    P2=P2,
-    d=3.35,
-    lattice=lattice,
-    use_axis='A',
-    translation=[0.0, 0.0, 0.0],
-    vacuum=None,
-)
-
-bilayer.print_POSCAR("CONTCAR")
-```
-
-`use_axis='A'` 表示保留 A 层的面内晶格基矢，并将 B 层匹配到 A 层；`use_axis='B'` 则相反。
-
-打印的转角是把 B 层超胞映射到 A 层超胞的面内形变中的旋转部分。严格公度的转角双层中，它等于两层 `a` 矢量之间的夹角；矩形 100 族中等于 `2*atan(n*b / (m*a))`。
-
-### 晶格失配
-
-两层的面内晶胞不必完全相同。`combine_lattice`（以及所有 builder 和 generator）保留 `use_axis` 指定层的面内晶胞，另一层保持分数坐标不变、被应变到该晶胞上。晶胞不一致时，会打印施加在被应变层上的两个主应变：
-
-```text
--1.9608% / -1.9608% principal strain was applied on layer B to match layer A
-```
-
-任一主应变超过 5% 时，这一行以 `WARNING: large lattice mismatch! ` 开头，结构仍然照常生成。晶胞一致时不打印任何内容。`use_axis` 只能是 `'A'` 或 `'B'`，其他值会抛出 `ValueError`。
-
-### 两种材料的 aligned 双层
-
-```python
-from twist_generator.build import build_bilayer_aligned
-
-bilayer = build_bilayer_aligned(
-    P1=[[4, 0, 0], [0, 4, 0], [0, 0, 1]],
-    P2=[[5, 0, 0], [0, 5, 0], [0, 0, 1]],
-    d=3.35,
-    lattA=lattice_a,
-    lattB=lattice_b,
-    use_axis='A',
-    translation=[0.25, 0.0, 0.0],
-    vacuum=18.0,
-)
-
-bilayer.print_POSCAR("aligned.vasp")
-```
-
-可用 builder：
-
-```python
-build_bilayer(P1, P2, d, lattice, use_axis='A', translation=[0., 0., 0.], vacuum=None)
-build_bilayer_aligned(P1, P2, d, lattA, lattB, use_axis='A', translation=[0., 0., 0.], vacuum=None)
-build_trilayer_ABC_hex(P1, P2, P3, d, lattA, lattB, lattC, autocorrection=True)
-```
-
-`build_trilayer_ABC_hex` 是保留的三层结构 workflow；当前层间距测试主要覆盖双层结构。
-
-## `search` 模块
-
-使用 `twist_generator.search` 可以在真正生成结构之前列出 commensurate cell 候选。每个搜索函数都逐行打印制表符分隔的表格，并以元组列表的形式返回同样的行。六角和方形转角搜索的列为：
-
-```text
-m    n    angle(deg)    atom_count
-```
-
-`atom_count` 是双层的总原子数。矩形 100 搜索的列为：
-
-```text
-m    n    p    q    angle(deg)    atom_count    strain_percent
-```
-
-返回的行中应变是小数（如 `0.00957`），打印的表格中是百分数。aligned 搜索的列为：
-
-```text
-m    n    supercell_length    strain_percent
-```
-
-`writeflag=True` 时，转角搜索把每个候选写到 `'<angle>_<atom_count>.vasp'`（角度保留三位小数），aligned 搜索写到 `'<m>_<n>.vasp'`。
-
-### 搜索六角晶格候选
+## 快速上手：转角双层石墨烯
 
 ```python
 from twist_generator.structure import atomic_structure
 from twist_generator.search import search_hexagonal_210
-
-lattice = atomic_structure("POSCAR")
-
-search_hexagonal_210(
-    Mcut=20,
-    lattice=lattice,
-    writeflag=False,
-)
-```
-
-选定打印出的 `(m, n)` 后，再用 `generator` 生成结构：
-
-```python
 from twist_generator.generator import generate_hexagonal_210
 
-generate_hexagonal_210(
-    m=13,
-    n=6,
-    lattice=lattice,
-    d=3.35,
-    filename="hex_13_6.vasp",
-)
+graphene = atomic_structure("POSCAR")            # 弛豫后的单层，c 轴沿 z
+rows = search_hexagonal_210(Mcut=12, lattice=graphene)
 ```
 
-### 搜索方形晶格候选
+搜索结果每行对应一个公度超胞，依次为 `m  n  转角 (deg)  双层原子数`。石墨烯（原胞 2 个原子）的部分输出：
 
-方形晶格只有两族转角，分别绕 [100] 和 [110] 方向，对应 `generate_square_100` 和 `generate_square_110`。
+```text
+7	3	9.430	148
+7	4	9.430	148
+9	4	7.341	244
+11	5	6.009	364
+```
+
+构建层间距 3.35 Å 的 9.43° 双层：
 
 ```python
-from twist_generator.search import search_square_100, search_square_110
-
-search_square_100(Mcut=20, lattice=lattice, writeflag=False)
-search_square_110(Mcut=20, lattice=lattice, writeflag=False)
+bilayer = generate_hexagonal_210(7, 3, graphene, d=3.35,
+                                 filename="tBLG_9.43.vasp", symcheck=True)
 ```
 
-`m`、`n` 同为奇数时，超胞是 moiré 原胞的 2 倍，同一转角会在另一族中以 `((m+n)/2, (m-n)/2)` 出现，原子数减半。两个搜索默认跳过这些组合，传入 `primitive_only=False` 可列出它们。
-
-### 搜索矩形晶格 100 候选
-
-```python
-from twist_generator.search import search_rectangular_100
-
-rows = search_rectangular_100(Mcut=3, lattice=lattice, strain_tol=0.01)
+```text
+The rotation angle is 9.430 deg
+Output symmetry: SG 177 P622, Hall 471 P 6 2, point group 622, operations 12 (symprec=1e-05, angle_tolerance=-1)
 ```
 
-对单原子的 3.30 Å × 4.62 Å 晶胞，输出为：
+返回的 `bilayer` 含 148 个原子，六角晶胞 a = 14.96 Å。手性空间群 P622 正是公度转角双层石墨烯应有的对称性：转角破坏了单层（P6/mmm）的全部镜面。
+
+## 公度转角族
+
+每一层都用一个整数超胞矩阵扩胞。两层超胞形状相同，因而共享同一个周期性晶胞，转角 θ 就是把一个超胞转到另一个超胞上的旋转角。表中 a、b 为原胞基矢，N 为原胞原子数，两层各自一栏给出该层超胞的第一个基矢。
+
+| 族 | 晶格 | 第 1 层 | 第 2 层 | 转角 θ | 双层原子数 |
+| --- | --- | --- | --- | --- | --- |
+| `hexagonal_210` | a = b, γ = 120° | m a + n b | m a + (m − n) b | cos θ = (m² + 2mn − 2n²) / [2(m² − mn + n²)] | 2(m² − mn + n²) N |
+| `square_100` | a = b, γ = 90° | m a + n b | m a − n b | θ = 2 arctan(n/m) | 2(m² + n²) N |
+| `square_110` | a = b, γ = 90° | m a + n b | n a + m b | θ = 90° − 2 arctan(n/m) | 2(m² + n²) N |
+| `rectangular_100` | a ⟂ b | m a + n b | m a − n b | θ = 2 arctan(n b / m a) | 2(mq + np) N |
+
+每一族都有一个列出候选的 `search_*` 函数，和一个构建并写出选定结构的 `generate_*` 函数。
+
+### 六角晶格
+
+`search_hexagonal_210(Mcut, lattice)` 在 1 ≤ m ≤ `Mcut`、−m < n < 2m 范围内列出所有互质的 (m, n)。m = 2n 对应零转角，予以跳过。表格没有按对称性约化：(m, n) 与 (m, m − n) 是同一个超胞，大于 60° 的转角可以通过晶格旋转对应到更小的转角。石墨烯这类单层具有六重对称性，θ 与 θ ± 60° 给出同一个双层；h-BN、MoS₂ 这类单层只有三重对称性，二者分别对应平行和反平行堆垛，物理上并不相同。
+
+### 方形晶格
+
+方形晶格有两族转角，分别绕 [100] 和 [110] 方向，由 `generate_square_100` 和 `generate_square_110` 构建。m、n 同为奇数时，超胞是 moiré 原胞的 2 倍，同一转角会在另一族中以 ((m + n)/2, (m − n)/2) 出现，原子数减半。因此 `search_square_100` 和 `search_square_110` 默认跳过奇-奇组合，传入 `primitive_only=False` 可一并列出。
+
+### 矩形晶格
+
+对矩形晶格（a ⟂ b，|a| ≠ |b|，如黑磷），两层关于 [100] 轴互为镜像，超胞由四个整数确定：
+
+```text
+第 1 层:  a1' = m a + n b    b1' = -p a + q b
+第 2 层:  a2' = m a - n b    b2' = p a + q b
+```
+
+两层超胞的边长相同。当 a1' ⟂ b1'，即 p/q = n b² / (m a²) 时严格公度，这要求 b²/a² 为有理数。否则会剩下小的剪切，由上层以应变形式吸收（见[晶格失配与应变](#晶格失配与应变)）。在方形晶格上取 p = n、q = m，结果与 `generate_square_100(m, n)` 完全相同。
+
+`search_rectangular_100(Mcut, lattice, strain_tol=0.01)` 对每组互质的 (m, n)，保留最大主应变低于 `strain_tol` 的最小 q（上限 `Qcut`，默认 4·`Mcut`）。各列为 `m  n  p  q  θ (deg)  原子数  应变 (%)`。单原子 3.30 Å × 4.62 Å 晶胞、`Mcut=3` 时：
 
 ```text
 1	1	2	1	109.470	6	0.957%
@@ -772,80 +335,131 @@ rows = search_rectangular_100(Mcut=3, lattice=lattice, strain_tol=0.01)
 3	2	9	7	85.588	78	0.809%
 ```
 
-对每组互质的 `(m, n)`，搜索保留最大主应变低于 `strain_tol` 的最小 `q`（上限为 `Qcut`，默认 `4*Mcut`）。晶格必须满足 γ = 90°，否则抛出 `ValueError`。选定一行后交给 generator：
-
 ```python
-generate_rectangular_100(m=2, n=1, p=1, q=1, lattice=lattice, d=3.5, filename="rect.vasp")
-```
+from twist_generator.search import search_rectangular_100
+from twist_generator.generator import generate_rectangular_100
 
-输出为：
+rect = atomic_structure("POSCAR_rect")
+rows = search_rectangular_100(Mcut=3, lattice=rect)
+generate_rectangular_100(2, 1, 1, 1, rect, d=3.5, filename="rect_70.53.vasp")
+```
 
 ```text
 The rotation angle is 70.530 deg
 0.9569% / -0.9478% principal strain was applied on layer B to match layer A
 ```
 
-### 搜索 aligned 异质双层
+搜索函数返回的应变是小数，打印的表格中是百分数。
+
+## 对齐异质双层
+
+对晶格类型相同、晶轴平行的两种材料，`search_aligned` 把材料 A 的 m × m 超胞叠在材料 B 的 n × n 超胞上，并报告长度失配 (n b − m a)/(m a)：
 
 ```python
 from twist_generator.search import search_aligned
+from twist_generator.generator import generate_aligned
 
-search_aligned(
-    Mcut=30,
-    latticeA=lattice_a,
-    latticeB=lattice_b,
-    strain_tol=0.001,
-    writeflag=False,
-)
+hbn = atomic_structure("POSCAR_hBN")
+rows = search_aligned(Mcut=60, latticeA=graphene, latticeB=hbn, strain_tol=0.002)
 ```
 
-最稳妥的流程是使用 `writeflag=False` 只打印候选，选定后再手动调用对应的 `generator` helper。
-
-## 输入结构要求
-
-当前层间距重建逻辑假设输入是二维 slab：
-
-- c 轴沿 z 方向，近似 `[0, 0, c]`。
-- a/b 晶格矢量没有 z 分量。
-- c 方向存在唯一且清晰的外部真空区域。
-- 输入不是 3D bulk-like 周期结构。
-
-如果不满足这些条件，`combine_lattice()` 会抛出 `ValueError`，避免静默生成错误结构。
-
-## 输出结构检查
-
-生成的双层结构应满足：
+石墨烯（a = 2.460 Å）叠在 h-BN（a = 2.504 Å）上时，最后几行为：
 
 ```text
-layer_A_top 到 layer_B_bottom 的距离 = d
-周期边界方向的外部真空 = vacuum_final
+56	55	137.760	-0.029%
+57	56	140.220	0.003%
+58	57	142.680	0.034%
 ```
 
-如果层间距看起来不正常，优先检查：
+各列为 `m  n  超胞边长 (Å)  失配 (%)`。57 × 57 石墨烯叠在 56 × 56 h-BN 上的超胞失配为 0.003%，含 12 770 个原子：
 
-- 输入 POSCAR 的 c 轴长度是否合理；
-- 单层结构是否有唯一的真空区；
-- `d` 是否被当作表面间距，而不是中心距；
-- 是否需要显式传入 `vacuum=<number>`。
+```python
+bilayer = generate_aligned(graphene, hbn, 57, 56, d=3.3, filename="G_hBN.vasp")
+```
+
+## 堆垛几何
+
+### 层间距与真空层
+
+层间距 `d`（单位 Å）是 A 层最上原子面与 B 层最下原子面之间的间隙，既不是 c 轴晶格常数，也不是两层中心之间的距离。每个 slab 的厚度和真空层由沿 c 方向原子间的最大间隙确定，因此跨越晶胞边界的 slab 也能正确处理。双层的 c 轴为：
+
+```text
+c = thickness_A + d + thickness_B + vacuum
+vacuum = max(vacuum_A, vacuum_B)       # 或 vacuum=... 指定的值
+```
+
+快速上手的例子中，平面石墨烯放在 20 Å 的晶胞里，得到 c = 0 + 3.35 + 0 + 20 = 23.35 Å。各 generator 的默认值是 `d=4`，请设为所研究体系的平衡层间距。
+
+### 上层平移
+
+`translation=[x, y, 0]` 把 B 层平移 x A₁ + y A₂，其中 A₁、A₂ 为双层超胞基矢。它可用于选择对齐双层的堆垛方式（例如 AA 与 AB），或移动 moiré 图样的原点：
+
+```python
+generate_aligned(graphene, hbn, 1, 1, d=3.3, translation=[1/3, 1/3, 0], filename="shifted.vasp")
+```
+
+### 晶格失配与应变
+
+两层的面内晶胞不必完全相同。双层采用参考层的面内晶胞，参考层由 `use_axis='A'`（默认）或 `use_axis='B'` 指定。另一层保持分数坐标不变，被应变到该晶胞上，程序会打印施加在这一层上的两个主应变：
+
+```text
+-1.9608% / -1.9608% principal strain was applied on layer B to match layer A
+```
+
+任一主应变超过 5% 时，这一行以 `WARNING: large lattice mismatch!` 开头。结构仍会照常写出，使用前请检查应变大小。晶胞一致时不打印任何内容。
+
+报告的转角是把 B 层超胞映射到 A 层超胞的面内形变中的旋转部分。对严格公度的超胞，它等于两个超胞之间的夹角。
+
+## 输入结构
+
+- 含元素行的 VASP5 POSCAR 或 CONTCAR，Direct 或 Cartesian 坐标均可，缩放因子任意（与 VASP 一致，负值表示晶胞体积）。读入后结构统一以缩放因子 1 和 Direct 坐标保存。
+- slab 几何：c 轴沿 z，a、b 在 xy 平面内，沿 c 只有一个真空区。堆叠没有唯一真空间隙的结构（如体相晶体）时会抛出 `ValueError`。
+- Selective dynamics 标记会保留到双层结构中。
+- LAMMPS data 文件可以用 `atomic_structure(file, mode="lammps", mass_dict={mass: element})` 读入。
+
+输出文件为 Direct 坐标的 VASP5 POSCAR，原子按元素分组。
+
+## 对称性分析
+
+对称性分析基于 spglib，默认关闭。读入结构或调用任一 generator 时传入 `symcheck=True` 即可开启，也可以直接查询结构：
+
+```python
+graphene = atomic_structure("POSCAR", symcheck=True)
+# Input symmetry: SG 191 P6/mmm, Hall 485 -P 6 2, point group 6/mmm, operations 24 (symprec=1e-05, angle_tolerance=-1)
+
+info = bilayer.get_symmetry(symprec=1e-5)
+info["international"], info["pointgroup"]   # 上文 9.43° 双层为 ('P622', '622')
+```
+
+`get_symmetry` 返回的字典包含 `found`、`number`、`international`、`hall_number`、`hall`、`pointgroup`、`n_operations`、`symprec` 和 `angle_tolerance`。
+
+## API 一览
+
+| 模块 | 函数 | 用途 |
+| --- | --- | --- |
+| `structure` | `atomic_structure(file, mode="vasp", symcheck=False)` | 读入结构 |
+| | `.transform(P, p=[0, 0, 0])` | 按整数矩阵 P 扩胞（P 的各列是新基矢在旧基矢下的分量） |
+| | `.print_POSCAR(file, symcheck=False)` | 写出 POSCAR |
+| | `.get_symmetry()`、`.print_symmetry()` | spglib 对称性分析 |
+| `search` | `search_hexagonal_210(Mcut, lattice)` | 六角转角候选 |
+| | `search_square_100`、`search_square_110(Mcut, lattice, primitive_only=True)` | 方形转角候选 |
+| | `search_rectangular_100(Mcut, lattice, strain_tol=0.01, Qcut=None)` | 矩形转角候选 |
+| | `search_aligned(Mcut, latticeA, latticeB, strain_tol=0.001)` | 对齐异质双层候选 |
+| `generator` | `generate_hexagonal_210(m, n, lattice, ...)` | 构建并写出六角转角双层 |
+| | `generate_square_100`、`generate_square_110(m, n, lattice, ...)` | 方形转角双层 |
+| | `generate_rectangular_100(m, n, p, q, lattice, ...)` | 矩形转角双层 |
+| | `generate_aligned(latticeA, latticeB, m, n, ...)` | 对齐异质双层 |
+| | `generate_bilayer(P1, P2, lattice, ...)` | 由给定超胞矩阵构建双层 |
+| `build` | `build_bilayer`、`build_bilayer_aligned` | 与 generator 相同，但不写文件 |
+| `tools` | `combine_lattice(A, B, d, vacuum=None, use_axis="A")` | 堆叠两个 slab |
+| | `calc_cell_mismatch(basis_ref, basis_def)` | 两个晶胞之间的转角和主应变 |
+
+所有 generator 都接受 `d`、`filename`、`vacuum`、`translation`、`use_axis` 和 `symcheck`，并以 `atomic_structure` 返回双层结构。每个搜索函数都打印表格，并以元组列表返回各行。`writeflag=True` 时还会写出每个候选，转角双层写到 `<angle>_<atoms>.vasp`，对齐双层写到 `<m>_<n>.vasp`。
 
 ## 测试
-
-在仓库根目录运行单元测试：
 
 ```bash
 python -m unittest discover -s tests -v
 ```
 
-测试覆盖：
-
-- toy slab 的层间距和外部真空；
-- 异质双层自动选择较大外部真空；
-- wrapped fractional z 坐标；
-- 显式 `vacuum` 覆盖；
-- aligned 双层 x/y 平移；
-- spglib 在读入和写出路径上的对称性报告；
-- 负参数、倾斜 c 轴和 bulk-like z 分布等异常输入；
-- 含 Cartesian 坐标、缩放因子和格式变体的 POSCAR 读入；
-- 剪切、狭长和左手系变换矩阵下的超胞原子数；
-- 晶格失配处理与应变提示；
-- 搜索表格、写出的文件以及矩形 100 族。
+测试覆盖 POSCAR 读入、超胞构建、层间距与真空层、晶格失配处理、全部搜索和 generator 函数，以及 spglib 报告。
