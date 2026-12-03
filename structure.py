@@ -1,5 +1,5 @@
 from twist_generator.tools import calc_angle,get_symmetry_info,print_symmetry_info
-from numpy import linalg,floor,array
+from numpy import linalg,floor,ceil,array,where
 from copy import deepcopy
 
 class atom_unit:
@@ -188,22 +188,6 @@ class atomic_structure:
 		else:
 			self.basis=basis
 
-	def atom_in_cell(self,position):
-		# Decide whether a position is in the cell
-		# trans: if not in the cell, which neighbor cell it's in
-		tol=1e-4
-		flag = True
-		trans=[0,0,0]
-		for i in range(3):
-			if abs(position[i])<tol:
-				position[i]=0.
-			if abs(position[i]-1)<tol:
-				position[i]=1.0	
-			if not(position[i]>=0 and position[i]<1.):
-				flag = False
-				trans[i] = int(floor(position[i]))
-		return flag,trans
-
 	def add_atom(self,atom):
 		if atom.element not in self.elements:
 			self.elements.append(atom.element)
@@ -322,36 +306,40 @@ class atomic_structure:
 		print(c_min,c_max,center,thickness)
 
 	def transform(self,P=[[1,0,0],[0,1,0],[0,0,1]],p=[0,0,0]):
-		latticeNew=deepcopy(self)
+		P = array(P,dtype=float)
+		det = linalg.det(P)
+		if abs(det)<1e-8:
+			raise ValueError("The determinant of the transformation matrix is 0.")
+		if det<0:
+			print("-Warning: The transform matrix changes the coordinate system from right- to left-handed.")
+		if abs(det-1)>1e-8:
+			print("-The transform matrix changes the cell volume.")
+		source = deepcopy(self)
+		source.cart2direct()
+		latticeNew = deepcopy(source)
 		latticeNew.reset()
-		if linalg.det(array(P)) == 0:
-			print("-Error: The determination of the transform matrix is 0!")
-		else:
-			if linalg.det(array(P)) < 0:
-				print("-Warning: The transform matrix changes the coordinate system from right- to left-handed.")
-			if linalg.det(array(P)) != 1:
-				print("-The transform matrix changes the cell volume.")
-			latticeNew.set_basis((array(self.basis).T.dot(array(P))).T)
-			inv_P = linalg.pinv(array(P)) #the atom position vector should dot this
-			#################search atoms in the new basis#####################
-			stack = [[0,0,0],[1,0,0],[0,1,0],[0,-1,0],[-1,0,0],[0,0,1],[0,0,-1]]
-			search_map = []
-			while len(stack)!=0:
-				n_new  = 0
-				for i in range(self.nions):
-					newatom = deepcopy(self.atom[i])
-					position = ((array(self.atom[i].position)+array(stack[0])).dot(array(inv_P).T)+array(p)).tolist()
-					flag,trans = self.atom_in_cell(position)
-					if flag:
-						newatom.set_position(position)
-						latticeNew.add_atom(newatom)
-						n_new += 1
-				if n_new>0:
-					for nextcell in [[-1,0,0],[1,0,0],[0,-1,0],[0,1,0],[0,0,1],[0,0,-1]]:
-						cell = array(nextcell)+array(stack[0])
-						if cell.tolist() not in search_map and cell.tolist() not in stack:
-							stack.append(cell.tolist())
-				search_map.append(stack.pop(0))
+		latticeNew.frac = self.frac
+		latticeNew.set_basis((array(source.basis).T.dot(P)).T.tolist())
+		inv_P = linalg.inv(P)
+		# enumerate old-cell translations covering the new cell's bounding box
+		corners = array([[i,j,k] for i in (0,1) for j in (0,1) for k in (0,1)],dtype=float) @ P.T
+		lo = floor(corners.min(axis=0)).astype(int)-1
+		hi = ceil(corners.max(axis=0)).astype(int)+1
+		shifts = array([[i,j,k] for i in range(lo[0],hi[0]+1)
+								for j in range(lo[1],hi[1]+1)
+								for k in range(lo[2],hi[2]+1)],dtype=float)
+		tol = 1e-4
+		for atom in source.atom:
+			new_pos = (array(atom.position,dtype=float)%1.0+shifts) @ inv_P.T
+			nearest = new_pos.round()
+			new_pos = where(abs(new_pos-nearest)<tol,nearest,new_pos) # snap to cell faces
+			inside = ((new_pos>=0)&(new_pos<1)).all(axis=1)
+			for position in new_pos[inside]:
+				latticeNew.add_atom(atom_unit(((position+array(p))%1.0).tolist(),atom.element,atom.dynamics[:]))
+		if (abs(P-P.round())<1e-8).all():
+			expected = int(round(abs(det)))*self.nions
+			if latticeNew.nions!=expected:
+				raise ValueError("transform produced %d atoms, expected %d."%(latticeNew.nions,expected))
 		latticeNew.standardize()
 		return latticeNew
 
