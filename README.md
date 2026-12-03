@@ -27,6 +27,16 @@ This means:
 
 The code identifies the slab thickness with the largest periodic z-gap method. This is more robust for slab structures whose atoms are wrapped across the fractional z boundary.
 
+## Installation
+
+Install the package in editable mode from the repository root, so that source edits take effect immediately:
+
+```bash
+pip install -e .
+```
+
+The modules live in the `twist_generator/` package directory and are imported as `twist_generator.<module>`, e.g. `from twist_generator.generator import generate_hexagonal_210`.
+
 ## Basic Setup
 
 Load a single-layer POSCAR:
@@ -49,12 +59,6 @@ This prints a one-line summary such as:
 
 ```text
 Input symmetry: SG 191 P6/mmm, Hall 480 -P 6 2, point group 6/mmm, operations 24 (symprec=1e-05, angle_tolerance=-1)
-```
-
-If Python imports an older installed package instead of this checkout, run from the parent directory or set:
-
-```bash
-export PYTHONPATH=/home/gawcista/scripts
 ```
 
 ## Symmetry Analysis
@@ -398,16 +402,10 @@ If the spacing looks unusual, check:
 
 ## Tests
 
-Run the unit tests:
+Run the unit tests from the repository root:
 
 ```bash
 python -m unittest discover -s tests -v
-```
-
-Or force this checkout onto `PYTHONPATH`:
-
-```bash
-PYTHONPATH=/home/gawcista/scripts python -m unittest discover -s tests -v
 ```
 
 The tests cover:
@@ -457,6 +455,16 @@ c_final = thickness_A + d + thickness_B + vacuum_final
 
 代码使用最大 periodic z-gap 方法识别 slab 厚度和外部真空。对于原子跨过 fractional z 边界的 slab 结构，这比简单使用 `z_max - z_min` 更稳健。
 
+## 安装
+
+在仓库根目录以 editable 模式安装，修改源码后立即生效：
+
+```bash
+pip install -e .
+```
+
+各模块位于 `twist_generator/` 包目录下，导入写法为 `twist_generator.<module>`，例如 `from twist_generator.generator import generate_hexagonal_210`。
+
 ## 基本设置
 
 读取单层 POSCAR：
@@ -479,12 +487,6 @@ lattice = atomic_structure("POSCAR", symcheck=True)
 
 ```text
 Input symmetry: SG 191 P6/mmm, Hall 480 -P 6 2, point group 6/mmm, operations 24 (symprec=1e-05, angle_tolerance=-1)
-```
-
-如果 Python 导入了已安装的旧版本，而不是当前源码目录，可以从父目录运行，或设置：
-
-```bash
-export PYTHONPATH=/home/gawcista/scripts
 ```
 
 ## 对称性分析
@@ -828,16 +830,10 @@ layer_A_top 到 layer_B_bottom 的距离 = d
 
 ## 测试
 
-运行单元测试：
+在仓库根目录运行单元测试：
 
 ```bash
 python -m unittest discover -s tests -v
-```
-
-或强制使用当前源码目录：
-
-```bash
-PYTHONPATH=/home/gawcista/scripts python -m unittest discover -s tests -v
 ```
 
 测试覆盖：
