@@ -1,4 +1,4 @@
-from numpy import degrees,arccos,array,linalg
+from numpy import degrees,arccos,array,linalg,clip
 from copy import deepcopy
 
 try:
@@ -8,7 +8,7 @@ except ImportError:
 
 def calc_angle(a,b): 
 	# Calculate the angle between vectors <a,b>
-	return degrees(arccos(array(a).dot(array(b))/(linalg.norm(a)*linalg.norm(b))))
+	return degrees(arccos(clip(array(a).dot(array(b))/(linalg.norm(a)*linalg.norm(b)),-1.0,1.0)))
 
 def calc_mismatch(lattA,lattB,printflag=True):
 	# consider strain was applied on lattB
@@ -16,7 +16,7 @@ def calc_mismatch(lattA,lattB,printflag=True):
 	cellB = array(lattB.cell_length())
 	mismatch = (cellA-cellB)/cellB
 	if printflag:
-		if mismatch[0] - mismatch[1]<1e-8:
+		if abs(mismatch[0]-mismatch[1])<1e-8:
 			print("%.4f%% biaxial strain should be applied!"%(100*mismatch[0]))
 		else:
 			print("%.4f%% strain should be applied on a!"%(100*mismatch[0]))
@@ -227,20 +227,20 @@ def combine_lattice(latticeA,latticeB,d,vacuum=None):
 
 def is_hexagonal(lattice,tolerance=1e-5):
 	# Determine whether a lattice is hexagonal
-    a = lattice.cell_length()[0]
-    b = lattice.cell_length()[1]
-    alpha = lattice.cell_angle()[2]
-    if abs(a - b) < tolerance and abs(alpha - 120) < tolerance:
-        return True
-    else:
-        return False
-	
+	a = lattice.cell_length()[0]
+	b = lattice.cell_length()[1]
+	alpha = lattice.cell_angle()[2]
+	if abs(a - b) < tolerance and abs(alpha - 120) < tolerance:
+		return True
+	else:
+		return False
+
 def basis_rotation(lattice,type='hex'):
-    if type == 'hex':
-        a = lattice.cell_length()[0]
-        c = lattice.cell_length()[2]
-        newbasis = [[a,0,0],
-                    [-a/2,a*(3**0.5)/2,0],
-                    [0,0,c]]
-        lattice.set_basis(newbasis)
-        return lattice
+	if type == 'hex':
+		a = lattice.cell_length()[0]
+		c = lattice.cell_length()[2]
+		newbasis = [[a,0,0],
+					[-a/2,a*(3**0.5)/2,0],
+					[0,0,c]]
+		lattice.set_basis(newbasis)
+		return lattice

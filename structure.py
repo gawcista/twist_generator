@@ -7,10 +7,10 @@ class atom_unit:
 	dynamics=''
 	position = []
 
-	def __init__(self,position=[],element='',dynamics=['T','T','T']):
-		self.position = position
+	def __init__(self,position=None,element='',dynamics=None):
+		self.position = [] if position is None else position
 		self.element = element
-		self.dynamics = dynamics
+		self.dynamics = ['T','T','T'] if dynamics is None else dynamics
 
 	def read_poslines(self,pos_line):
 		# read data from a position line (string): 
@@ -78,7 +78,7 @@ class atomic_structure:
 		# initialize a lattice from a POSCAR file
 		with open(file,'r') as fin:
 			POSCAR_lines = fin.readlines()
-		self.title = POSCAR_lines[0][:-2]
+		self.title = POSCAR_lines[0].strip()
 		self.frac = float(POSCAR_lines[1].split()[0])
 		self.basis = []
 		for i in range(3):
