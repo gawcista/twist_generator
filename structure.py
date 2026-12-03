@@ -87,6 +87,8 @@ class atomic_structure:
 			z = float(POSCAR_lines[i+2].split()[2])
 			self.basis.append([x,y,z])
 		self.elements = POSCAR_lines[5].split()
+		if not self.elements or self.elements[0].lstrip('+-').isdigit():
+			raise ValueError("POSCAR must contain an element symbol line (VASP5 format).")
 		self.natoms = []
 		for s in POSCAR_lines[6].split():
 			self.natoms.append(int(s))
@@ -94,10 +96,11 @@ class atomic_structure:
 			self.selective_dynamics = 1
 		else:
 			self.selective_dynamics = 0
-		if POSCAR_lines[7+self.selective_dynamics].split()[0][0] in ['D','d']:
-			self.tag = 'Direct'
-		elif POSCAR_lines[7+self.selective_dynamics].split()[0][0] in ['C','c']:
+		# VASP rule: C/c/K/k means Cartesian, anything else Direct
+		if POSCAR_lines[7+self.selective_dynamics].split()[0][0] in ['C','c','K','k']:
 			self.tag = 'Cartesian'
+		else:
+			self.tag = 'Direct'
 		self.nions = 0
 		self.atom = []
 		for i in range(len(self.elements)):
@@ -106,6 +109,7 @@ class atomic_structure:
 				atom_ij = atom_unit(element=self.elements[i])
 				atom_ij.read_poslines(POSCAR_lines[8+self.selective_dynamics+self.nions-1])
 				self.atom.append(atom_ij)
+		self.normalize()
 		if auto_standardize:
 			self.standardize()
 
@@ -148,8 +152,24 @@ class atomic_structure:
 			
 			atom_element[self.elements.index(element)].append(atom_i)
 		self.atom = sum(atom_element,[])
+		self.normalize()
 		if auto_standardize:
 			self.standardize()
+
+	def normalize(self):
+		# fold the scale factor into basis and store Direct coordinates
+		basis = array(self.basis,dtype=float)
+		if self.frac<0:
+			# negative scale factor is the target cell volume
+			scale = (-self.frac/abs(linalg.det(basis)))**(1.0/3.0)
+		else:
+			scale = self.frac
+		self.basis = (basis*scale).tolist()
+		if self.tag=='Cartesian':
+			for atom in self.atom:
+				atom.position = (array(atom.position,dtype=float)*scale).tolist()
+		self.frac = 1.0
+		self.cart2direct()
 
 	def reset(self):
 		self.frac = 1.0
@@ -241,13 +261,13 @@ class atomic_structure:
 			self.tag = 'Direct'
 			basis_inv = linalg.inv(array(self.basis).T)
 			for atom in self.atom:
-				atom.position=basis_inv @ atom.position
+				atom.position=(basis_inv @ array(atom.position,dtype=float)).tolist()
 	
 	def direct2cart(self):
 		if self.tag !='Cartesian':
 			self.tag = 'Cartesian'
 			for atom in self.atom:
-				atom.position=array(self.basis).T @ array(atom.position)
+				atom.position=(array(self.basis).T @ array(atom.position,dtype=float)).tolist()
 
 
 	def standardize(self):
