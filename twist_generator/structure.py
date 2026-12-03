@@ -311,9 +311,7 @@ class atomic_structure:
 		if abs(det)<1e-8:
 			raise ValueError("The determinant of the transformation matrix is 0.")
 		if det<0:
-			print("-Warning: The transform matrix changes the coordinate system from right- to left-handed.")
-		if abs(det-1)>1e-8:
-			print("-The transform matrix changes the cell volume.")
+			raise ValueError("The transformation matrix must be right-handed (positive determinant).")
 		source = deepcopy(self)
 		source.cart2direct()
 		latticeNew = deepcopy(source)
@@ -332,8 +330,8 @@ class atomic_structure:
 		for atom in source.atom:
 			new_pos = (array(atom.position,dtype=float)%1.0+shifts) @ inv_P.T
 			nearest = new_pos.round()
-			new_pos = where(abs(new_pos-nearest)<tol,nearest,new_pos) # snap to cell faces
-			inside = ((new_pos>=0)&(new_pos<1)).all(axis=1)
+			snapped = where(abs(new_pos-nearest)<tol,nearest,new_pos) # faces only decide membership
+			inside = ((snapped>=0)&(snapped<1)).all(axis=1)
 			for position in new_pos[inside]:
 				latticeNew.add_atom(atom_unit(((position+array(p))%1.0).tolist(),atom.element,atom.dynamics[:]))
 		if (abs(P-P.round())<1e-8).all():

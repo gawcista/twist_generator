@@ -1,5 +1,5 @@
 from numpy import array,gcd
-from twist_generator.tools import calc_angle,calc_cell_mismatch
+from twist_generator.tools import calc_angle,calc_cell_mismatch,require_lattice
 from twist_generator.generator import generate_square_100,generate_square_110,generate_hexagonal_210,generate_rectangular_100,generate_aligned
 
 def _emit(rows,row,fmt):
@@ -8,6 +8,7 @@ def _emit(rows,row,fmt):
 
 # primitive_only: m,n both odd gives a doubled cell; the same angle appears in the other square family
 def search_square_100(Mcut,lattice,writeflag=False,primitive_only=True):
+	require_lattice(lattice,'square')
 	rows = []
 	for m in range(1,Mcut+1):
 		for n in range(1,m):
@@ -23,6 +24,7 @@ def search_square_100(Mcut,lattice,writeflag=False,primitive_only=True):
 	return rows
 
 def search_square_110(Mcut,lattice,writeflag=False,primitive_only=True):
+	require_lattice(lattice,'square')
 	rows = []
 	for m in range(1,Mcut+1):
 		for n in range(1,m):
@@ -38,6 +40,7 @@ def search_square_110(Mcut,lattice,writeflag=False,primitive_only=True):
 	return rows
 
 def search_hexagonal_210(Mcut,lattice,writeflag=False):
+	require_lattice(lattice,'hexagonal')
 	rows = []
 	for m in range(1,Mcut+1):
 		for n in range(-(m-1),2*m):
@@ -51,9 +54,8 @@ def search_hexagonal_210(Mcut,lattice,writeflag=False):
 					generate_hexagonal_210(m,n,lattice,filename='%.3f_%d.vasp'%(angle,natoms))
 	return rows
 
-def search_rectangular_100(Mcut,lattice,strain_tol=0.01,Qcut=None,writeflag=False):
-	if abs(lattice.cell_angle()[2]-90)>1e-5:
-		raise ValueError("search_rectangular_100 requires a rectangular lattice (gamma = 90 deg).")
+def search_rectangular_100(Mcut,lattice,*,strain_tol=0.01,Qcut=None,writeflag=False):
+	require_lattice(lattice,'rectangular')
 	a,b = lattice.cell_length()[:2]
 	basis = array(lattice.basis,dtype=float)
 	Qcut = 4*Mcut if Qcut is None else Qcut

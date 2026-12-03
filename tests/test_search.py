@@ -3,6 +3,10 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from helpers import graphene, make_cell, quiet
 from twist_generator import search
 from twist_generator.generator import generate_square_100

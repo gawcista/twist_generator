@@ -2,6 +2,10 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from helpers import graphene_poscar, min_distance, quiet
 from twist_generator.generator import generate_hexagonal_210
 from twist_generator.structure import atomic_structure

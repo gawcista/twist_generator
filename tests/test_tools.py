@@ -4,6 +4,10 @@ from pathlib import Path
 
 from numpy import array
 
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from helpers import graphene, make_cell, quiet
 from twist_generator import build
 from twist_generator.structure import atom_unit

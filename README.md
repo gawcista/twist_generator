@@ -67,11 +67,11 @@ Each layer is expanded by an integer supercell matrix. The two supercells have i
 | `square_110` | a = b, γ = 90° | m a + n b | n a + m b | θ = 90° − 2 arctan(n/m) | 2(m² + n²) N |
 | `rectangular_100` | a ⟂ b | m a + n b | m a − n b | θ = 2 arctan(n b / m a) | 2(mq + np) N |
 
-Every family has a `search_*` function that lists candidates and a `generate_*` function that builds and writes the chosen one.
+Every family has a `search_*` function that lists candidates and a `generate_*` function that builds and writes the chosen one. Both check the lattice type of the input and raise `ValueError` for a cell of another type, for example a hexagonal cell given with γ = 60°. The two in-plane lengths may differ by up to 1% and γ by up to 1°. Such small distortions are kept and reported as strain.
 
 ### Hexagonal lattices
 
-`search_hexagonal_210(Mcut, lattice)` scans 1 ≤ m ≤ `Mcut` and −m < n < 2m and lists every coprime pair. The pair m = 2n gives zero twist and is skipped. The table is not reduced by symmetry. (m, n) and (m, m − n) describe the same cell. A row at θ + 60° can reproduce the structure at θ in a larger cell: for graphene twisted about a hexagon centre, (4, −1) at 81.787° gives the same P622 bilayer as (3, 1) at 21.787°, with 84 instead of 28 atoms. With a carbon atom as rotation centre, the same two rows give different structures (P622 and P321). For a threefold layer such as h-BN they also give two distinct structures (P321 and P312). Run with `symcheck=True` to see which structure a row produces.
+`search_hexagonal_210(Mcut, lattice)` scans 1 ≤ m ≤ `Mcut` and −m < n < 2m and lists every coprime pair. The pair m = 2n gives zero twist and is skipped. The table is not reduced by symmetry. (m, n) and (m, m − n) give mirror-image bilayers: the two layers are exchanged, so the twist has the opposite sense, while the angle and the atom count are the same. With `writeflag=True` the two therefore share a file name, and the second overwrites the first. A row at θ + 60° can reproduce the structure at θ in a larger cell: for graphene twisted about a hexagon centre, (4, −1) at 81.787° gives the same P622 bilayer as (3, 1) at 21.787°, with 84 instead of 28 atoms. With a carbon atom as rotation centre, the same two rows give different structures (P622 and P321). For a threefold layer such as h-BN they also give two distinct structures (P321 and P312). Run with `symcheck=True` to see which structure a row produces.
 
 ### Square lattices
 
@@ -128,7 +128,7 @@ hbn = atomic_structure("POSCAR_hBN")
 rows = search_aligned(Mcut=60, latticeA=graphene, latticeB=hbn, strain_tol=0.002)
 ```
 
-For graphene (a = 2.460 Å) on h-BN (a = 2.504 Å), the last rows are:
+For graphene (a = 2.460 Å) on h-BN (a = 2.504 Å), the rows around the best match are:
 
 ```text
 56	55	137.760	-0.029%
@@ -214,18 +214,18 @@ info["international"], info["pointgroup"]   # ('P622', '622') for the 9.43° bil
 | Module | Function | Purpose |
 | --- | --- | --- |
 | `structure` | `atomic_structure(file, mode="vasp", symcheck=False)` | read a structure |
-| | `.transform(P, p=[0, 0, 0])` | supercell from an integer matrix P (columns are the new lattice vectors in the old basis) |
+| | `.transform(P, p=[0, 0, 0])` | supercell from an integer matrix P with det P > 0 (columns are the new lattice vectors in the old basis) |
 | | `.print_POSCAR(file, symcheck=False)` | write a POSCAR |
 | | `.get_symmetry()`, `.print_symmetry()` | spglib analysis |
 | `search` | `search_hexagonal_210(Mcut, lattice)` | hexagonal twist candidates |
 | | `search_square_100`, `search_square_110(Mcut, lattice, primitive_only=True)` | square twist candidates |
-| | `search_rectangular_100(Mcut, lattice, strain_tol=0.01, Qcut=None)` | rectangular twist candidates |
+| | `search_rectangular_100(Mcut, lattice, *, strain_tol=0.01, Qcut=None)` | rectangular twist candidates |
 | | `search_aligned(Mcut, latticeA, latticeB, strain_tol=0.001)` | aligned heterobilayer candidates |
 | `generator` | `generate_hexagonal_210(m, n, lattice, ...)` | build and write a hexagonal twisted bilayer |
 | | `generate_square_100`, `generate_square_110(m, n, lattice, ...)` | square twisted bilayers |
 | | `generate_rectangular_100(m, n, p, q, lattice, ...)` | rectangular twisted bilayer |
 | | `generate_aligned(latticeA, latticeB, m, n, ...)` | aligned heterobilayer |
-| | `generate_bilayer(P1, P2, lattice, ...)` | bilayer from explicit supercell matrices |
+| | `generate_bilayer(P1, P2, lattice, ...)` | bilayer from explicit right-handed supercell matrices (det > 0) |
 | `build` | `build_bilayer`, `build_bilayer_aligned` | same as the generators, without writing a file |
 | `tools` | `combine_lattice(A, B, d, vacuum=None, use_axis="A")` | stack two slabs |
 | | `calc_cell_mismatch(basis_ref, basis_def)` | twist angle and principal strains between two cells |
@@ -238,7 +238,7 @@ All generators accept `d`, `filename`, `vacuum`, `translation`, `use_axis`, and 
 python -m unittest discover -s tests -v
 ```
 
-The test suite covers POSCAR reading, supercell construction, layer spacing and vacuum, lattice-mismatch handling, all search and generator functions, and the spglib reports.
+The test suite covers POSCAR reading, supercell construction, input validation, layer spacing and vacuum, lattice-mismatch handling, all search and generator functions, and the spglib reports. A single file runs as `python tests/test_search.py`.
 
 ## References
 
@@ -317,11 +317,11 @@ Output symmetry: SG 177 P622, Hall 471 P 6 2, point group 622, operations 12 (sy
 | `square_110` | a = b, γ = 90° | m a + n b | n a + m b | θ = 90° − 2 arctan(n/m) | 2(m² + n²) N |
 | `rectangular_100` | a ⟂ b | m a + n b | m a − n b | θ = 2 arctan(n b / m a) | 2(mq + np) N |
 
-每一族都有一个列出候选的 `search_*` 函数，和一个构建并写出选定结构的 `generate_*` 函数。
+每一族都有一个列出候选的 `search_*` 函数，和一个构建并写出选定结构的 `generate_*` 函数。两者都会检查输入的晶格类型，类型不符时抛出 `ValueError`，例如以 γ = 60° 给出的六角晶胞。两个面内晶格常数允许相差 1% 以内，γ 允许偏离 1° 以内，这类小畸变会被保留，并以应变形式报告。
 
 ### 六角晶格
 
-`search_hexagonal_210(Mcut, lattice)` 在 1 ≤ m ≤ `Mcut`、−m < n < 2m 范围内列出所有互质的 (m, n)。m = 2n 对应零转角，予以跳过。表格没有按对称性约化。(m, n) 与 (m, m − n) 是同一个超胞。θ + 60° 的一行可能以更大的晶胞重现 θ 的结构：石墨烯绕六元环中心旋转时，81.787° 的 (4, −1) 与 21.787° 的 (3, 1) 给出同一个 P622 双层，原子数为 84 而不是 28。以碳原子为旋转中心时，这两行给出不同的结构（P622 与 P321）。对 h-BN 这类三重对称的单层，它们同样是两个不同的结构（P321 与 P312）。用 `symcheck=True` 运行即可看到某一行对应哪种结构。
+`search_hexagonal_210(Mcut, lattice)` 在 1 ≤ m ≤ `Mcut`、−m < n < 2m 范围内列出所有互质的 (m, n)。m = 2n 对应零转角，予以跳过。表格没有按对称性约化。(m, n) 与 (m, m − n) 给出互为镜像的两个双层：上下两层互换，转角方向相反，而转角大小和原子数相同。因此 `writeflag=True` 时二者文件名相同，后写的会覆盖先写的。θ + 60° 的一行可能以更大的晶胞重现 θ 的结构：石墨烯绕六元环中心旋转时，81.787° 的 (4, −1) 与 21.787° 的 (3, 1) 给出同一个 P622 双层，原子数为 84 而不是 28。以碳原子为旋转中心时，这两行给出不同的结构（P622 与 P321）。对 h-BN 这类三重对称的单层，它们同样是两个不同的结构（P321 与 P312）。用 `symcheck=True` 运行即可看到某一行对应哪种结构。
 
 ### 方形晶格
 
@@ -378,7 +378,7 @@ hbn = atomic_structure("POSCAR_hBN")
 rows = search_aligned(Mcut=60, latticeA=graphene, latticeB=hbn, strain_tol=0.002)
 ```
 
-石墨烯（a = 2.460 Å）叠在 h-BN（a = 2.504 Å）上时，最后几行为：
+石墨烯（a = 2.460 Å）叠在 h-BN（a = 2.504 Å）上时，最佳匹配附近的几行为：
 
 ```text
 56	55	137.760	-0.029%
@@ -464,18 +464,18 @@ info["international"], info["pointgroup"]   # 上文 9.43° 双层为 ('P622', '
 | 模块 | 函数 | 用途 |
 | --- | --- | --- |
 | `structure` | `atomic_structure(file, mode="vasp", symcheck=False)` | 读入结构 |
-| | `.transform(P, p=[0, 0, 0])` | 按整数矩阵 P 扩胞（P 的各列是新基矢在旧基矢下的分量） |
+| | `.transform(P, p=[0, 0, 0])` | 按 det P > 0 的整数矩阵 P 扩胞（P 的各列是新基矢在旧基矢下的分量） |
 | | `.print_POSCAR(file, symcheck=False)` | 写出 POSCAR |
 | | `.get_symmetry()`、`.print_symmetry()` | spglib 对称性分析 |
 | `search` | `search_hexagonal_210(Mcut, lattice)` | 六角转角候选 |
 | | `search_square_100`、`search_square_110(Mcut, lattice, primitive_only=True)` | 方形转角候选 |
-| | `search_rectangular_100(Mcut, lattice, strain_tol=0.01, Qcut=None)` | 矩形转角候选 |
+| | `search_rectangular_100(Mcut, lattice, *, strain_tol=0.01, Qcut=None)` | 矩形转角候选 |
 | | `search_aligned(Mcut, latticeA, latticeB, strain_tol=0.001)` | 对齐异质双层候选 |
 | `generator` | `generate_hexagonal_210(m, n, lattice, ...)` | 构建并写出六角转角双层 |
 | | `generate_square_100`、`generate_square_110(m, n, lattice, ...)` | 方形转角双层 |
 | | `generate_rectangular_100(m, n, p, q, lattice, ...)` | 矩形转角双层 |
 | | `generate_aligned(latticeA, latticeB, m, n, ...)` | 对齐异质双层 |
-| | `generate_bilayer(P1, P2, lattice, ...)` | 由给定超胞矩阵构建双层 |
+| | `generate_bilayer(P1, P2, lattice, ...)` | 由给定的右手系超胞矩阵（行列式为正）构建双层 |
 | `build` | `build_bilayer`、`build_bilayer_aligned` | 与 generator 相同，但不写文件 |
 | `tools` | `combine_lattice(A, B, d, vacuum=None, use_axis="A")` | 堆叠两个 slab |
 | | `calc_cell_mismatch(basis_ref, basis_def)` | 两个晶胞之间的转角和主应变 |
@@ -488,7 +488,7 @@ info["international"], info["pointgroup"]   # 上文 9.43° 双层为 ('P622', '
 python -m unittest discover -s tests -v
 ```
 
-测试覆盖 POSCAR 读入、超胞构建、层间距与真空层、晶格失配处理、全部搜索和 generator 函数，以及 spglib 报告。
+测试覆盖 POSCAR 读入、超胞构建、输入校验、层间距与真空层、晶格失配处理、全部搜索和 generator 函数，以及 spglib 报告。单个文件可以用 `python tests/test_search.py` 运行。
 
 ## 参考文献
 

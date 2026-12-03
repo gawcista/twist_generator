@@ -2,6 +2,11 @@ import unittest
 
 from numpy import array, linalg
 
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from helpers import graphene, min_distance, quiet
 
 HEX = lambda m, n: [[m, -n, 0], [n, m-n, 0], [0, 0, 1]]
@@ -28,9 +33,6 @@ class TransformTests(unittest.TestCase):
                   [[3, 7, 0], [2, 5, 0], [0, 0, 1]],
                   [[1, 0, 0], [0, 12, 0], [0, 0, 1]]):
             self.check(graphene(), P)
-
-    def test_left_handed_matrix(self):
-        self.check(graphene(), [[0, 1, 0], [1, 0, 0], [0, 0, 1]])
 
     def test_positions_outside_unit_cell(self):
         lattice = graphene()

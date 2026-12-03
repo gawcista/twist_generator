@@ -234,6 +234,18 @@ def combine_lattice(latticeA,latticeB,d,vacuum=None,use_axis='A'):
 	latticeNew.thickness = (profileA['thickness']+d+profileB['thickness'])/c_final
 	return latticeNew
 
+def require_lattice(lattice,kind,tol_length=0.01,tol_angle=1.0):
+	# reject an in-plane cell of the wrong type; small distortions pass and show up as strain
+	a,b = lattice.cell_length()[:2]
+	gamma = lattice.cell_angle()[2]
+	target = {'hexagonal':120.0,'square':90.0,'rectangular':90.0}[kind]
+	ok = abs(gamma-target)<=tol_angle
+	if kind!='rectangular':
+		ok = ok and abs(a-b)<=tol_length*a
+	if not ok:
+		shape = "gamma = %g deg"%target if kind=='rectangular' else "a = b, gamma = %g deg"%target
+		raise ValueError("A %s lattice (%s) is required; got a = %.4f, b = %.4f, gamma = %.3f deg."%(kind,shape,a,b,gamma))
+
 def is_hexagonal(lattice,tolerance=1e-5):
 	# Determine whether a lattice is hexagonal
 	a = lattice.cell_length()[0]

@@ -2,6 +2,11 @@ import unittest
 
 from numpy import array
 
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from helpers import graphene, make_cell, quiet
 from twist_generator.build import build_bilayer, build_bilayer_aligned
 from twist_generator.tools import calc_cell_mismatch, combine_lattice
