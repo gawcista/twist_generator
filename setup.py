@@ -5,7 +5,7 @@ with open("README.md", "r") as fh:
 
 setuptools.setup(
   name="TwistGenerator",
-  version="1.0.0",
+  version="1.1.0",
   author="GAO Yifan",
   author_email="gawcista@gmail.com",
   description="Python3 packages for twisted system generation",
