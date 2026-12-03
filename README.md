@@ -54,7 +54,7 @@ The rotation angle is 9.430 deg
 Output symmetry: SG 177 P622, Hall 471 P 6 2, point group 622, operations 12 (symprec=1e-05, angle_tolerance=-1)
 ```
 
-The returned `bilayer` holds 148 atoms in a hexagonal cell with a = 14.96 Å. The chiral space group P622 is the expected symmetry of a commensurate twisted graphene bilayer: the twist removes all mirror planes of the monolayer (P6/mmm).
+The returned `bilayer` holds 148 atoms in a hexagonal cell with a = 14.96 Å. Its space group P622 (point group D6) follows from the construction: both layers start from AA stacking and rotate about the origin of the input cell, which in this POSCAR is the centre of a carbon hexagon. A commensurate bilayer twisted from AA stacking about a hexagon centre has point group D6, and one twisted about a vertical C-C bond has D3 [1]. The twist removes all mirror planes of the monolayer (P6/mmm). See [Rotation centre](#rotation-centre) for how the input origin selects between the two.
 
 ## Commensurate twist families
 
@@ -71,7 +71,7 @@ Every family has a `search_*` function that lists candidates and a `generate_*` 
 
 ### Hexagonal lattices
 
-`search_hexagonal_210(Mcut, lattice)` scans 1 ≤ m ≤ `Mcut` and −m < n < 2m and lists every coprime pair. The pair m = 2n gives zero twist and is skipped. The table is not reduced by symmetry: (m, n) and (m, m − n) describe the same cell, and angles above 60° are related to smaller ones by the lattice rotations. For a layer with sixfold symmetry, such as graphene, θ and θ ± 60° give the same bilayer. For a threefold layer, such as h-BN or MoS₂, they correspond to the parallel and antiparallel stackings, which are physically distinct.
+`search_hexagonal_210(Mcut, lattice)` scans 1 ≤ m ≤ `Mcut` and −m < n < 2m and lists every coprime pair. The pair m = 2n gives zero twist and is skipped. The table is not reduced by symmetry. (m, n) and (m, m − n) describe the same cell. A row at θ + 60° can reproduce the structure at θ in a larger cell: for graphene twisted about a hexagon centre, (4, −1) at 81.787° gives the same P622 bilayer as (3, 1) at 21.787°, with 84 instead of 28 atoms. With a carbon atom as rotation centre, the same two rows give different structures (P622 and P321). For a threefold layer such as h-BN they also give two distinct structures (P321 and P312). Run with `symcheck=True` to see which structure a row produces.
 
 ### Square lattices
 
@@ -155,6 +155,17 @@ vacuum = max(vacuum_A, vacuum_B)       # or the value passed as vacuum=...
 
 In the quick-start example, a flat graphene sheet in a 20 Å cell gives c = 0 + 3.35 + 0 + 20 = 23.35 Å. The generators default to `d=4`; set it to the equilibrium spacing of your system.
 
+### Rotation centre
+
+Both layers are generated from the same AA-stacked monolayer and rotated about the origin of the input cell. The origin of the POSCAR therefore sets the rotation centre, and with it the symmetry of the commensurate bilayer [1]. For graphene and the (7, 3) cell above:
+
+| Origin of the input POSCAR | Point group | Space group |
+| --- | --- | --- |
+| centre of a carbon hexagon | D6 | P622 |
+| carbon atom | D3 | P321 |
+
+Shift the atomic coordinates of the input POSCAR to place the origin where you want the rotation axis; `translation` then slides the top layer relative to this reference.
+
 ### Sliding the top layer
 
 `translation=[x, y, 0]` shifts layer B by x A₁ + y A₂, where A₁ and A₂ are the bilayer supercell vectors. Use it to select the stacking registry of an aligned bilayer, for example AA versus AB, or to move the origin of a moiré pattern:
@@ -229,6 +240,10 @@ python -m unittest discover -s tests -v
 
 The test suite covers POSCAR reading, supercell construction, layer spacing and vacuum, lattice-mismatch handling, all search and generator functions, and the spglib reports.
 
+## References
+
+[1] M. Angeli, D. Mandelli, A. Valli, A. Amaricci, M. Capone, E. Tosatti, and M. Fabrizio, Emergent D6 symmetry in fully-relaxed magic-angle twisted bilayer graphene, Phys. Rev. B 98, 235137 (2018).
+
 ---
 
 <a id="中文文档"></a>
@@ -289,7 +304,7 @@ The rotation angle is 9.430 deg
 Output symmetry: SG 177 P622, Hall 471 P 6 2, point group 622, operations 12 (symprec=1e-05, angle_tolerance=-1)
 ```
 
-返回的 `bilayer` 含 148 个原子，六角晶胞 a = 14.96 Å。手性空间群 P622 正是公度转角双层石墨烯应有的对称性：转角破坏了单层（P6/mmm）的全部镜面。
+返回的 `bilayer` 含 148 个原子，六角晶胞 a = 14.96 Å。它的空间群 P622（点群 D6）由构造方式决定：两层都从 AA 堆垛出发，绕输入晶胞的原点旋转，而这个 POSCAR 的原点位于碳六元环的中心。由 AA 堆垛绕六元环中心旋转得到的公度双层点群为 D6，绕竖直 C-C 键旋转则为 D3 [1]。转角破坏了单层（P6/mmm）的全部镜面。输入原点如何决定这两种情形，见[旋转中心](#旋转中心)。
 
 ## 公度转角族
 
@@ -306,7 +321,7 @@ Output symmetry: SG 177 P622, Hall 471 P 6 2, point group 622, operations 12 (sy
 
 ### 六角晶格
 
-`search_hexagonal_210(Mcut, lattice)` 在 1 ≤ m ≤ `Mcut`、−m < n < 2m 范围内列出所有互质的 (m, n)。m = 2n 对应零转角，予以跳过。表格没有按对称性约化：(m, n) 与 (m, m − n) 是同一个超胞，大于 60° 的转角可以通过晶格旋转对应到更小的转角。石墨烯这类单层具有六重对称性，θ 与 θ ± 60° 给出同一个双层；h-BN、MoS₂ 这类单层只有三重对称性，二者分别对应平行和反平行堆垛，物理上并不相同。
+`search_hexagonal_210(Mcut, lattice)` 在 1 ≤ m ≤ `Mcut`、−m < n < 2m 范围内列出所有互质的 (m, n)。m = 2n 对应零转角，予以跳过。表格没有按对称性约化。(m, n) 与 (m, m − n) 是同一个超胞。θ + 60° 的一行可能以更大的晶胞重现 θ 的结构：石墨烯绕六元环中心旋转时，81.787° 的 (4, −1) 与 21.787° 的 (3, 1) 给出同一个 P622 双层，原子数为 84 而不是 28。以碳原子为旋转中心时，这两行给出不同的结构（P622 与 P321）。对 h-BN 这类三重对称的单层，它们同样是两个不同的结构（P321 与 P312）。用 `symcheck=True` 运行即可看到某一行对应哪种结构。
 
 ### 方形晶格
 
@@ -390,6 +405,17 @@ vacuum = max(vacuum_A, vacuum_B)       # 或 vacuum=... 指定的值
 
 快速上手的例子中，平面石墨烯放在 20 Å 的晶胞里，得到 c = 0 + 3.35 + 0 + 20 = 23.35 Å。各 generator 的默认值是 `d=4`，请设为所研究体系的平衡层间距。
 
+### 旋转中心
+
+两层都由同一个 AA 堆垛的单层生成，并绕输入晶胞的原点旋转。因此 POSCAR 的原点就是旋转中心，并决定公度双层的对称性 [1]。以石墨烯和上文的 (7, 3) 超胞为例：
+
+| 输入 POSCAR 的原点 | 点群 | 空间群 |
+| --- | --- | --- |
+| 碳六元环中心 | D6 | P622 |
+| 碳原子 | D3 | P321 |
+
+平移输入 POSCAR 中的原子坐标，即可把原点放在希望的旋转轴上；`translation` 再在此基础上平移上层。
+
 ### 上层平移
 
 `translation=[x, y, 0]` 把 B 层平移 x A₁ + y A₂，其中 A₁、A₂ 为双层超胞基矢。它可用于选择对齐双层的堆垛方式（例如 AA 与 AB），或移动 moiré 图样的原点：
@@ -463,3 +489,7 @@ python -m unittest discover -s tests -v
 ```
 
 测试覆盖 POSCAR 读入、超胞构建、层间距与真空层、晶格失配处理、全部搜索和 generator 函数，以及 spglib 报告。
+
+## 参考文献
+
+[1] M. Angeli, D. Mandelli, A. Valli, A. Amaricci, M. Capone, E. Tosatti, and M. Fabrizio, Emergent D6 symmetry in fully-relaxed magic-angle twisted bilayer graphene, Phys. Rev. B 98, 235137 (2018).
