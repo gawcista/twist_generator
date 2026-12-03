@@ -20,7 +20,7 @@ def search_square_100(Mcut,lattice,writeflag=False,primitive_only=True):
 			natoms = 2*(m**2+n**2)*lattice.nions
 			_emit(rows,(m,n,angle,natoms),"%d\t%d\t%.3f\t%d")
 			if writeflag:
-				generate_square_100(m,n,lattice,filename='%.3f_%d.vasp'%(angle,natoms))
+				generate_square_100(m,n,lattice,filename='%.3f_%d_m%d_n%d.vasp'%(angle,natoms,m,n))
 	return rows
 
 def search_square_110(Mcut,lattice,writeflag=False,primitive_only=True):
@@ -36,7 +36,7 @@ def search_square_110(Mcut,lattice,writeflag=False,primitive_only=True):
 			natoms = 2*(m**2+n**2)*lattice.nions
 			_emit(rows,(m,n,angle,natoms),"%d\t%d\t%.3f\t%d")
 			if writeflag:
-				generate_square_110(m,n,lattice,filename='%.3f_%d.vasp'%(angle,natoms))
+				generate_square_110(m,n,lattice,filename='%.3f_%d_m%d_n%d.vasp'%(angle,natoms,m,n))
 	return rows
 
 def search_hexagonal_210(Mcut,lattice,writeflag=False):
@@ -51,7 +51,7 @@ def search_hexagonal_210(Mcut,lattice,writeflag=False):
 				natoms = 2*(m**2+n**2-m*n)*lattice.nions
 				_emit(rows,(m,n,angle,natoms),"%d\t%d\t%.3f\t%d")
 				if writeflag:
-					generate_hexagonal_210(m,n,lattice,filename='%.3f_%d.vasp'%(angle,natoms))
+					generate_hexagonal_210(m,n,lattice,filename='%.3f_%d_m%d_n%d.vasp'%(angle,natoms,m,n))
 	return rows
 
 def search_rectangular_100(Mcut,lattice,*,strain_tol=0.01,Qcut=None,writeflag=False):
@@ -78,7 +78,7 @@ def search_rectangular_100(Mcut,lattice,*,strain_tol=0.01,Qcut=None,writeflag=Fa
 					rows.append((m,n,p,q,angle,natoms,strain))
 					print("%d\t%d\t%d\t%d\t%.3f\t%d\t%.3f%%"%(m,n,p,q,angle,natoms,100*strain))
 					if writeflag:
-						generate_rectangular_100(m,n,p,q,lattice,filename='%.3f_%d.vasp'%(angle,natoms))
+						generate_rectangular_100(m,n,p,q,lattice,filename='%.3f_%d_m%d_n%d_p%d_q%d.vasp'%(angle,natoms,m,n,p,q))
 					break
 	return rows
 

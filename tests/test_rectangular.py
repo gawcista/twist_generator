@@ -59,10 +59,11 @@ class RectangularSearchTests(unittest.TestCase):
             os.chdir(tmpdir)
             try:
                 rows, _ = quiet(search_rectangular_100, 2, EXACT(), writeflag=True)
-                for row in rows:
-                    path = '%.3f_%d.vasp' % (row[4], row[5])
+                for m, n, p, q, angle, natoms, _ in rows:
+                    path = '%.3f_%d_m%d_n%d_p%d_q%d.vasp' % (angle, natoms, m, n, p, q)
                     self.assertTrue(Path(path).exists(), path)
-                    self.assertEqual(atomic_structure(path).nions, row[5])
+                    self.assertEqual(atomic_structure(path).nions, natoms)
+                self.assertEqual(len(list(Path('.').glob('*.vasp'))), len(rows))
             finally:
                 os.chdir(cwd)
 
