@@ -1,6 +1,6 @@
 from numpy import array,gcd
-from twist_generator.tools import calc_angle
-from twist_generator.generator import generate_square_100,generate_square_110,generate_hexagonal_210,generate_aligned
+from twist_generator.tools import calc_angle,calc_cell_mismatch
+from twist_generator.generator import generate_square_100,generate_square_110,generate_hexagonal_210,generate_rectangular_100,generate_aligned
 
 def _emit(rows,row,fmt):
 	rows.append(row)
@@ -49,6 +49,35 @@ def search_hexagonal_210(Mcut,lattice,writeflag=False):
 				_emit(rows,(m,n,angle,natoms),"%d\t%d\t%.3f\t%d")
 				if writeflag:
 					generate_hexagonal_210(m,n,lattice,filename='%.3f_%d.vasp'%(angle,natoms))
+	return rows
+
+def search_rectangular_100(Mcut,lattice,strain_tol=0.01,Qcut=None,writeflag=False):
+	if abs(lattice.cell_angle()[2]-90)>1e-5:
+		raise ValueError("search_rectangular_100 requires a rectangular lattice (gamma = 90 deg).")
+	a,b = lattice.cell_length()[:2]
+	basis = array(lattice.basis,dtype=float)
+	Qcut = 4*Mcut if Qcut is None else Qcut
+	rows = []
+	for m in range(1,Mcut+1):
+		for n in range(1,Mcut+1): # n may exceed m: a and b are not equivalent
+			if gcd(m,n)!=1:
+				continue
+			for q in range(1,Qcut+1): # smallest q within tolerance gives the smallest cell
+				p = int(round(q*n*b**2/(m*a**2))) # a1' perpendicular to b1' when p/q = n b^2/(m a^2)
+				if p<1 or gcd(p,q)!=1:
+					continue
+				P1 = array([[m,-p,0],[n,q,0],[0,0,1]])
+				P2 = array([[m,p,0],[-n,q,0],[0,0,1]])
+				angle,strains = calc_cell_mismatch(P1.T @ basis,P2.T @ basis)
+				strain = max(strains,key=abs)
+				if abs(strain)<strain_tol:
+					angle = abs(angle)
+					natoms = 2*(m*q+n*p)*lattice.nions
+					rows.append((m,n,p,q,angle,natoms,strain))
+					print("%d\t%d\t%d\t%d\t%.3f\t%d\t%.3f%%"%(m,n,p,q,angle,natoms,100*strain))
+					if writeflag:
+						generate_rectangular_100(m,n,p,q,lattice,filename='%.3f_%d.vasp'%(angle,natoms))
+					break
 	return rows
 
 def search_aligned(Mcut,latticeA,latticeB,strain_tol=0.001,writeflag=False):

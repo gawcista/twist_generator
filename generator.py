@@ -20,6 +20,12 @@ def generate_hexagonal_210(m,n,lattice,**kargs):
     P2=[[m,n-m,0],[m-n,n,0],[0,0,1]]
     return generate_bilayer(P1,P2,lattice,**kargs)
 
+def generate_rectangular_100(m,n,p,q,lattice,**kargs):
+    # layers mirrored about [100]: a1'=m*a+n*b, b1'=-p*a+q*b; a2'=m*a-n*b, b2'=p*a+q*b
+    P1=[[m,-p,0],[n,q,0],[0,0,1]]
+    P2=[[m,p,0],[-n,q,0],[0,0,1]]
+    return generate_bilayer(P1,P2,lattice,**kargs)
+
 def generate_aligned(latticeA,latticeB,m,n,d=4,filename='CONTCAR',vacuum=None,symcheck=False,symprec=1e-5,angle_tolerance=-1.0,**kargs):
     P1=[[m,0,0],[0,m,0],[0,0,1]]
     P2=[[n,0,0],[0,n,0],[0,0,1]]
