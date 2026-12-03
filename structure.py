@@ -181,8 +181,8 @@ class atomic_structure:
 		self.atom = []
 		self.nions = 0
 
-	def set_basis(self,basis,ab_ony=False):
-		if ab_ony:
+	def set_basis(self,basis,ab_only=False):
+		if ab_only:
 			self.basis[0]= basis[0]
 			self.basis[1]= basis[1]
 		else:

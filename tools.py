@@ -1,4 +1,4 @@
-from numpy import degrees,arccos,array,linalg,clip
+from numpy import degrees,arccos,arctan2,array,linalg,clip
 from copy import deepcopy
 
 try:
@@ -51,14 +51,16 @@ def calc_strain_hex(a1,a2,printflag=True):
 		print("%.4f%% strain was applied on the first input layer"%(100*delta))
 	return delta
 
-def equals_vec(a,b,tol=1e-8):
-	# determine whether two vectors are equivalent
-	flag=True
-	for i in range(len(a)):
-		if abs(a[i]-b[i])>tol:
-			flag=False
-			break
-	return flag
+def calc_cell_mismatch(basis_ref,basis_def):
+	# deformation F maps the in-plane cell basis_def onto basis_ref: F @ def_i = ref_i
+	ref = array(basis_ref,dtype=float)[:2,:2]
+	deformed = array(basis_def,dtype=float)[:2,:2]
+	F = ref.T @ linalg.inv(deformed.T)
+	if linalg.det(F)<=0:
+		raise ValueError("The two cells have opposite handedness.")
+	angle = degrees(arctan2(F[1,0]-F[0,1],F[0,0]+F[1,1]))
+	strains = (linalg.svd(F,compute_uv=False)-1).tolist()
+	return angle,strains
 
 def spglib_cell(lattice):
 	if spglib is None:
@@ -190,40 +192,47 @@ def _slab_z_profile(lattice):
 		'rel_z': rel_z,
 	}
 
-def combine_lattice(latticeA,latticeB,d,vacuum=None):
-	# combine two lattices and set d as the Cartesian distance between inner slab surfaces
+def combine_lattice(latticeA,latticeB,d,vacuum=None,use_axis='A'):
+	# combine two lattices and set d as the Cartesian distance between inner slab surfaces;
+	# the in-plane cell of layer use_axis is kept and the other layer is strained onto it
 	if d<0:
 		raise ValueError("Layer distance d must be non-negative.")
 	if vacuum is not None and vacuum<0:
 		raise ValueError("Vacuum must be non-negative.")
+	if use_axis not in ('A','B'):
+		raise ValueError("use_axis must be 'A' or 'B'.")
 	_check_z_aligned_cell(latticeA)
 	_check_z_aligned_cell(latticeB)
-	if equals_vec(latticeA.cell_angle(),latticeB.cell_angle()) and equals_vec(latticeA.cell_length()[:2],latticeB.cell_length()[:2]):
-		profileA = _slab_z_profile(latticeA)
-		profileB = _slab_z_profile(latticeB)
-		vacuum_final = max(profileA['vacuum'],profileB['vacuum']) if vacuum is None else vacuum
-		c_final = profileA['thickness']+d+profileB['thickness']+vacuum_final
-		if c_final<=0:
-			raise ValueError("Final c lattice length must be positive.")
+	ref,strained,other = (latticeA,latticeB,'B') if use_axis=='A' else (latticeB,latticeA,'A')
+	_,strains = calc_cell_mismatch(ref.basis,strained.basis)
+	worst = max(abs(s) for s in strains)
+	if worst>1e-6:
+		prefix = "WARNING: large lattice mismatch! " if worst>0.05 else ""
+		print("%s%.4f%% / %.4f%% principal strain was applied on layer %s to match layer %s"%(
+			prefix,100*strains[0],100*strains[1],other,use_axis))
 
-		latticeNew = deepcopy(latticeA) # define the new lattice
-		new_basis = deepcopy(latticeA.basis)
-		new_basis[2] = [0.,0.,c_final]
-		latticeNew.set_basis(new_basis)
-		latticeNew.tag = 'Direct'
+	profileA = _slab_z_profile(latticeA)
+	profileB = _slab_z_profile(latticeB)
+	vacuum_final = max(profileA['vacuum'],profileB['vacuum']) if vacuum is None else vacuum
+	c_final = profileA['thickness']+d+profileB['thickness']+vacuum_final
+	if c_final<=0:
+		raise ValueError("Final c lattice length must be positive.")
 
-		layerA_bottom = vacuum_final/2.0
-		layerB_bottom = layerA_bottom+profileA['thickness']+d
-		for atom,pos,z_rel in zip(latticeNew.atom,profileA['positions'],profileA['rel_z']):
-			atom.set_position([pos[0],pos[1],(layerA_bottom+z_rel)/c_final])
-		for atom,pos,z_rel in zip(latticeB.atom,profileB['positions'],profileB['rel_z']):
-			atom_new = deepcopy(atom)
-			atom_new.set_position([pos[0],pos[1],(layerB_bottom+z_rel)/c_final])
-			latticeNew.add_atom(atom_new)
-		latticeNew.thickness = (profileA['thickness']+d+profileB['thickness'])/c_final
-		return latticeNew
-	else:
-		print('WARNING: cell angles or sized does not match!! The CONTCAR may be incorrect!!' )
+	latticeNew = deepcopy(latticeA) # define the new lattice
+	new_basis = [list(ref.basis[0]),list(ref.basis[1]),[0.,0.,c_final]]
+	latticeNew.set_basis(new_basis)
+	latticeNew.tag = 'Direct'
+
+	layerA_bottom = vacuum_final/2.0
+	layerB_bottom = layerA_bottom+profileA['thickness']+d
+	for atom,pos,z_rel in zip(latticeNew.atom,profileA['positions'],profileA['rel_z']):
+		atom.set_position([pos[0],pos[1],(layerA_bottom+z_rel)/c_final])
+	for atom,pos,z_rel in zip(latticeB.atom,profileB['positions'],profileB['rel_z']):
+		atom_new = deepcopy(atom)
+		atom_new.set_position([pos[0],pos[1],(layerB_bottom+z_rel)/c_final])
+		latticeNew.add_atom(atom_new)
+	latticeNew.thickness = (profileA['thickness']+d+profileB['thickness'])/c_final
+	return latticeNew
 
 def is_hexagonal(lattice,tolerance=1e-5):
 	# Determine whether a lattice is hexagonal
